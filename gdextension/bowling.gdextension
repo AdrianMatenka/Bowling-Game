@@ -1,0 +1,10 @@
+
+[configuration]
+
+entry_symbol = "bowling_library_init"
+compatibility_minimum = "4.8"
+reloadable = true
+
+[libraries]
+
+windows.debug.x86_64 = "res://gdextension/bin/bowling.dll"

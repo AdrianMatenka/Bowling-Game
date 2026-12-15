@@ -1,0 +1,19 @@
+[gd_scene format=3 uid="uid://bn6b80q25bhta"]
+
+[ext_resource type="Script" uid="uid://dp54kd35d2en5" path="res://scripts/game/test_cpp.gd" id="1_ig7tw"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_7dm0k"]
+
+[node name="Main" type="Node3D" unique_id=1137582630]
+script = ExtResource("1_ig7tw")
+
+[node name="MainCamera" type="Camera3D" parent="." unique_id=1021229414]
+transform = Transform3D(1, 0, 0, 0, 0.9396926, 0.34202012, 0, -0.34202012, 0.9396926, 0, 5, 10)
+
+[node name="MainLight" type="DirectionalLight3D" parent="." unique_id=605773608]
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=1332425934]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+mesh = SubResource("BoxMesh_7dm0k")
+
+[node name="BowlingTest" type="BowlingTest" parent="." unique_id=1732877597]

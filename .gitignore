@@ -1,0 +1,31 @@
+
+# Godot generated files
+.godot/
+.import/
+.export/
+
+# GDExtension build output
+gdextension/bin/*.dll
+gdextension/bin/*.lib
+gdextension/bin/*.exp
+gdextension/.sconsign.dblite
+
+# C++ build artifacts
+*.o
+*.obj
+*.a
+*.pdb
+
+# Blender backup files
+*.blend1
+*.blend2
+
+# Temporary files
+*.tmp
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+*.os
