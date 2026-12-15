@@ -6,10 +6,22 @@ env = SConscript(
     {"api_version": "4.8"}
 )
 
-env.Append(CPPPATH=["src/"])
+# Include directories
+env.Append(CPPPATH=[
+    "src/",
+    "../src/dsu/"
+])
 
+# GDExtension sources
 sources = Glob("src/*.cpp")
 
+# DSU sources
+sources += Glob("../src/dsu/*.cpp")
+
+# Windows networking library
+env.Append(LIBS=["ws2_32"])
+
+# Build shared library
 library = env.SharedLibrary(
     "bin/bowling",
     source=sources

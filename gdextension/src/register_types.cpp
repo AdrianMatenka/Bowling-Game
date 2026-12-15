@@ -1,6 +1,7 @@
 
 #include "register_types.h"
 #include "bowling_test.h"
+#include "dsu_controller.h"
 
 #include <godot_cpp/godot.hpp>
 
@@ -12,6 +13,7 @@ void initialize_bowling_module(ModuleInitializationLevel level) {
     }
 
     ClassDB::register_class<BowlingTest>();
+    ClassDB::register_class<DSUController>();
 }
 
 void uninitialize_bowling_module(ModuleInitializationLevel level) {
