@@ -296,8 +296,8 @@ def main():
     cube("Rear_Wall_Trim", (0, -14.35, 3.1), (11.8, 0.08, 0.18), metal, 0.02)
 
     # Branded wall treatments: illuminated feature sign and framed lane posters.
-    make_wall_text("STRIKE ZONE", (0, -14.30, 3.75), (math.radians(90), 0, 0), 0.92, cyan, "Main_Backwall_Sign")
-    make_wall_text("BOWLING  •  FRIENDS  •  GOOD TIMES", (0, -14.29, 3.05), (math.radians(90), 0, 0), 0.22, pink, "Main_Backwall_Tagline")
+    make_wall_text("STRIKE ZONE", (0, -14.30, 3.75), (math.radians(-90), 0, 0), 0.92, cyan, "Main_Backwall_Sign")
+    make_wall_text("BOWLING  •  FRIENDS  •  GOOD TIMES", (0, -14.29, 3.05), (math.radians(-90), 0, 0), 0.22, pink, "Main_Backwall_Tagline")
     for y in (-8.0, -1.5, 5.0, 11.0):
         make_wall_art_panel(-6.12, y, 3.15, "left", dark, screen, cyan, pink)
         make_wall_art_panel(6.12, y, 3.15, "right", dark, screen, cyan, pink)
