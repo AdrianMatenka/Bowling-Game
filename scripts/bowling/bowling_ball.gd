@@ -5,8 +5,7 @@ signal manual_reset_requested
 @export_group("Movement")
 @export var steering_force: float = 18.0
 @export var launch_impulse: float = 70.0
-@export var hook_force: float = 1.5
-@export var hook_spin_torque: float = 0.12
+@export var hook_lateral_acceleration: float = 0.6
 
 var spawn_position: Vector3
 var has_launched: bool = false
@@ -37,11 +36,9 @@ func handle_movement():
     if has_launched:
         var forward_speed = maxf(-linear_velocity.z, 0.0)
         var speed_factor = clampf(forward_speed / 8.0, 0.0, 1.0)
-        var hook_force_x = hook_amount * hook_force * speed_factor
+        # Apply lateral acceleration only. Keep the forward launch impulse independent.
+        var hook_force_x = hook_amount * hook_lateral_acceleration * mass * speed_factor
         apply_central_force(Vector3(direction * steering_force + hook_force_x, 0.0, 0.0))
-
-        if speed_factor > 0.0 and absf(hook_amount) > 0.001:
-            apply_torque(Vector3(0.0, 0.0, hook_amount * hook_spin_torque * speed_factor))
     else:
         global_position.x += direction * 3.0 * get_physics_process_delta_time()
 
