@@ -6,12 +6,13 @@
 [ext_resource type="Script" uid="uid://d12ifvwm0cg6p" path="res://scripts/bowling/pin_formation.gd" id="5_lquwl"]
 [ext_resource type="Script" uid="uid://c2lllcr004r1q" path="res://scripts/game/game_manager.gd" id="6_7mycd"]
 [ext_resource type="Script" uid="uid://c7hgvg4swwj3c" path="res://scripts/game/bowling_controller.gd" id="7_272bh"]
+[ext_resource type="PackedScene" path="res://scenes/bowling/ball_pit.tscn" id="8_pit"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_ig7tw"]
-size = Vector3(20, 0.5, 40)
+size = Vector3(20, 0.5, 28)
 
 [sub_resource type="BoxMesh" id="BoxMesh_ig7tw"]
-size = Vector3(20, 0.5, 40)
+size = Vector3(20, 0.5, 28)
 
 [node name="Game" type="Node3D" unique_id=1137582630]
 
@@ -23,7 +24,7 @@ transform = Transform3D(0.8660254, 0.35355338, -0.35355338, 0, 0.70710677, 0.707
 light_energy = 2.0
 
 [node name="Ground" type="StaticBody3D" parent="." unique_id=1331820871]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 5)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Ground" unique_id=1067445756]
 shape = SubResource("BoxShape3D_ig7tw")
@@ -37,6 +38,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.11, 0)
 [node name="BowlingBall" parent="." unique_id=88402058 instance=ExtResource("3_h2yge")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 6)
 linear_damp = 0.02
+
+[node name="BallPit" parent="." instance=ExtResource("8_pit")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -10.9)
 
 [node name="PinFormation" parent="." unique_id=1526911996 instance=ExtResource("4_1bvp3")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -7)
