@@ -294,7 +294,7 @@ func _on_position_adjusted(direction: int):
     print("Ball position X: ", ball.position.x)
 
 
-func _on_throw_requested(strength: float):
+func _on_throw_requested(strength: float, hook: float):
     if game_state != GameState.READY:
         print("Throw ignored: game is not ready.")
         return
