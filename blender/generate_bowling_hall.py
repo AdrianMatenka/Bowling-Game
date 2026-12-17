@@ -1,0 +1,284 @@
+"""Generate a seven-lane bowling hall for the Bowling Game project.
+
+Run from the repository root with Blender 5.3:
+    blender --background --python blender/generate_bowling_hall.py
+
+Outputs:
+    assets/models/bowling_hall.blend
+    assets/models/bowling_hall.glb
+
+The hall is a VISUAL environment. Gameplay physics stays in Godot:
+the existing center lane, ball, pins, and colliders are not replaced.
+Blender Z is up and Blender Y is the lane direction; glTF export converts
+this to Godot's Y-up / Z-forward convention.
+"""
+from pathlib import Path
+import math
+import random
+import bpy
+from mathutils import Vector
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "assets" / "models"
+BLEND_PATH = OUT / "bowling_hall.blend"
+GLB_PATH = OUT / "bowling_hall.glb"
+
+LANE_COUNT = 7
+LANE_PITCH = 1.38
+LANE_WIDTH = 1.08
+GUTTER_WIDTH = 0.13
+LANE_LENGTH = 18.0
+APPROACH_LENGTH = 4.5
+ROOM_WIDTH = 12.6
+ROOM_LENGTH = 29.0
+ROOM_HEIGHT = 6.2
+CENTER_LANE = 3
+
+def material(name, color, roughness=0.5, metallic=0.0, emission=None, emission_strength=0.0):
+    m = bpy.data.materials.new(name)
+    m.diffuse_color = (*color, 1.0)
+    m.use_nodes = True
+    p = next((n for n in m.node_tree.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled"), None)
+    if p is None:
+        p = m.node_tree.nodes.new("ShaderNodeBsdfPrincipled")
+    p.inputs["Base Color"].default_value = (*color, 1.0)
+    p.inputs["Roughness"].default_value = roughness
+    p.inputs["Metallic"].default_value = metallic
+    if emission is not None:
+        socket = p.inputs.get("Emission Color") or p.inputs.get("Emission")
+        if socket:
+            socket.default_value = (*emission, 1.0)
+        strength = p.inputs.get("Emission Strength")
+        if strength:
+            strength.default_value = emission_strength
+    return m
+
+def cube(name, loc, scale, mat, bevel=0.0):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
+    o = bpy.context.object
+    o.name = name
+    o.dimensions = scale
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    if mat:
+        o.data.materials.append(mat)
+    if bevel:
+        mod = o.modifiers.new("Soft manufactured edges", "BEVEL")
+        mod.width = bevel
+        mod.segments = 3
+        mod.limit_method = "ANGLE"
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+        for poly in o.data.polygons:
+            poly.use_smooth = True
+    return o
+
+def cylinder_between(name, a, b, radius, mat, vertices=24):
+    direction = Vector(b) - Vector(a)
+    mid = (Vector(a) + Vector(b)) * 0.5
+    bpy.ops.mesh.primitive_cylinder_add(vertices=vertices, radius=radius, depth=direction.length, location=mid)
+    o = bpy.context.object
+    o.name = name
+    o.rotation_mode = "QUATERNION"
+    o.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(direction.normalized())
+    if mat:
+        o.data.materials.append(mat)
+    for p in o.data.polygons:
+        p.use_smooth = True
+    return o
+
+def sphere(name, loc, radius, mat, segments=32, rings=20):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=segments, ring_count=rings, radius=radius, location=loc)
+    o = bpy.context.object
+    o.name = name
+    o.data.materials.append(mat)
+    for p in o.data.polygons:
+        p.use_smooth = True
+    return o
+
+def make_gutter(name, x_center, y_start, y_end, mat):
+    # Open U-channel cross-section extruded along the lane direction.
+    half = GUTTER_WIDTH * 0.5
+    profile = [
+        (-half, 0.205), (-half * 0.82, 0.145), (-half * 0.48, 0.105),
+        (0.0, 0.090), (half * 0.48, 0.105), (half * 0.82, 0.145),
+        (half, 0.205)
+    ]
+    verts = []
+    for y in (y_start, y_end):
+        verts.extend((x_center + x, y, z) for x, z in profile)
+    n = len(profile)
+    faces = []
+    for i in range(n - 1):
+        faces.append((i, i + 1, n + i + 1, n + i))
+    mesh = bpy.data.meshes.new(name + "_Mesh")
+    mesh.from_pydata(verts, [], faces)
+    mesh.materials.append(mat)
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    solid = obj.modifiers.new("Gutter sheet thickness", "SOLIDIFY")
+    solid.thickness = 0.018
+    bevel = obj.modifiers.new("Rounded gutter lips", "BEVEL")
+    bevel.width = 0.012
+    bevel.segments = 3
+    return obj
+
+def make_pin(name, loc, white, red):
+    profile = [
+        (0.000, 0.000), (0.040, 0.006), (0.055, 0.025), (0.055, 0.060),
+        (0.050, 0.105), (0.041, 0.150), (0.032, 0.205), (0.027, 0.245),
+        (0.029, 0.275), (0.036, 0.310), (0.039, 0.340), (0.034, 0.365),
+        (0.020, 0.379), (0.000, 0.382)
+    ]
+    seg = 32
+    verts, faces = [], []
+    for radius, z in profile:
+        for i in range(seg):
+            a = 2 * math.pi * i / seg
+            verts.append((radius * math.cos(a), radius * math.sin(a), z))
+    for j in range(len(profile) - 1):
+        for i in range(seg):
+            a = j * seg + i
+            b = j * seg + (i + 1) % seg
+            faces.append((a, b, b + seg, a + seg))
+    mesh = bpy.data.meshes.new(name + "_Mesh")
+    mesh.from_pydata(verts, [], faces)
+    mesh.materials.append(white)
+    mesh.materials.append(red)
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.location = loc
+    for p in mesh.polygons:
+        p.use_smooth = True
+        z = sum(mesh.vertices[i].co.z for i in p.vertices) / len(p.vertices)
+        p.material_index = int(0.292 <= z <= 0.304 or 0.313 <= z <= 0.325)
+    return obj
+
+def make_ball_rack(x, y, metal, dark, ball_mats):
+    # Compact return stand: two rails, four legs and three decorative balls.
+    z0 = 0.38
+    for yy in (y - 0.62, y + 0.62):
+        cylinder_between("BallRack_Rail", (x - 0.26, yy, z0), (x + 0.26, yy, z0), 0.035, metal)
+    for xx in (x - 0.25, x + 0.25):
+        for yy in (y - 0.55, y + 0.55):
+            cylinder_between("BallRack_Leg", (xx, yy, 0.05), (xx, yy, z0), 0.026, metal)
+    cube("BallRack_Base", (x, y, 0.08), (0.62, 1.42, 0.12), dark, 0.035)
+    for i, mat in enumerate(ball_mats):
+        yy = y - 0.43 + i * 0.43
+        sphere("Decorative_BowlingBall_%d" % (i + 1), (x, yy, 0.62), 0.105 + (i % 2) * 0.012, mat)
+        # Three small dark finger-hole accents on the visible upper hemisphere.
+        hole = material("Temporary dark finger-hole", (0.012, 0.014, 0.022), 0.9)
+        for j, angle in enumerate((0.2, 2.3, 4.4)):
+            sphere("Ball_FingerHole", (x + 0.055 * math.cos(angle), yy + 0.055 * math.sin(angle), 0.704), 0.012, hole, 12, 8)
+
+def make_monitor(x, y, z, frame, screen, cyan, pink):
+    cube("Monitor_Housing", (x, y, z), (0.92, 0.12, 0.58), frame, 0.045)
+    cube("Monitor_Glass", (x, y + 0.068, z), (0.82, 0.018, 0.47), screen, 0.012)
+    # Decorative, non-functional lane graphics. No score logic is implied.
+    cube("Screen_Header", (x, y + 0.082, z + 0.14), (0.70, 0.008, 0.035), cyan)
+    for row in range(2):
+        for col in range(5):
+            cube("Screen_Pin_Icon", (x - 0.27 + col * 0.135, y + 0.084, z + 0.055 - row * 0.105),
+                 (0.035, 0.008, 0.055), pink if row else cyan, 0.006)
+    cylinder_between("Monitor_Hanger", (x, y, z + 0.30), (x, y, 5.85), 0.025, frame)
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete(use_global=False)
+
+    wood = material("Lane | honey maple", (0.48, 0.255, 0.105), 0.27)
+    approach = material("Approach | maple satin", (0.56, 0.33, 0.16), 0.34)
+    gutter = material("Gutters | brushed graphite", (0.055, 0.065, 0.075), 0.30, 0.72)
+    dark = material("Structure | charcoal", (0.025, 0.032, 0.043), 0.48, 0.25)
+    metal = material("Structure | satin steel", (0.28, 0.31, 0.34), 0.28, 0.78)
+    floor = material("Floor | warm dark carpet", (0.075, 0.055, 0.052), 0.92)
+    wall = material("Walls | warm neutral", (0.48, 0.45, 0.40), 0.82)
+    brick = material("Columns | muted brick", (0.30, 0.105, 0.065), 0.86)
+    ceiling = material("Ceiling | midnight charcoal", (0.018, 0.021, 0.029), 0.92)
+    white = material("Pins | ivory", (0.90, 0.89, 0.82), 0.24)
+    red = material("Pins | red bands", (0.72, 0.018, 0.025), 0.25)
+    screen = material("Displays | black glass", (0.004, 0.009, 0.016), 0.16, 0.25)
+    cyan = material("Displays | cyan graphics", (0.01, 0.48, 0.72), 0.25, 0.0, (0.01, 0.55, 0.95), 2.5)
+    pink = material("Displays | magenta graphics", (0.72, 0.015, 0.18), 0.28, 0.0, (0.9, 0.01, 0.16), 1.8)
+    ball_mats = [
+        material("Ball | cobalt", (0.015, 0.06, 0.62), 0.16, 0.12),
+        material("Ball | ruby", (0.62, 0.018, 0.035), 0.19, 0.08),
+        material("Ball | amber", (0.68, 0.30, 0.035), 0.2, 0.08),
+        material("Ball | emerald", (0.025, 0.28, 0.11), 0.2, 0.08),
+        material("Ball | plum", (0.30, 0.035, 0.20), 0.2, 0.08),
+    ]
+
+    # Architectural shell.
+    cube("Hall_Floor", (0, 0, -0.22), (ROOM_WIDTH, ROOM_LENGTH, 0.42), floor, 0.08)
+    cube("Hall_Ceiling", (0, 0, ROOM_HEIGHT), (ROOM_WIDTH, ROOM_LENGTH, 0.32), ceiling, 0.06)
+    cube("Back_Wall", (0, -ROOM_LENGTH / 2, ROOM_HEIGHT / 2), (ROOM_WIDTH, 0.25, ROOM_HEIGHT), wall, 0.04)
+    cube("Left_Wall", (-ROOM_WIDTH / 2, 0, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), wall, 0.04)
+    cube("Right_Wall", (ROOM_WIDTH / 2, 0, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), wall, 0.04)
+    cube("Front_Wall_Lintel", (0, ROOM_LENGTH / 2, ROOM_HEIGHT - 0.35), (ROOM_WIDTH, 0.25, 0.7), wall, 0.04)
+
+    # Seven lanes and their approaches, gutters and end caps.
+    lane_centers = [(i - CENTER_LANE) * LANE_PITCH for i in range(LANE_COUNT)]
+    for i, x in enumerate(lane_centers):
+        cube("Lane_%02d_Wood" % (i + 1), (x, 0, 0.155), (LANE_WIDTH, LANE_LENGTH, 0.11), wood, 0.018)
+        cube("Lane_%02d_Approach" % (i + 1), (x, 11.15, 0.155), (LANE_WIDTH, APPROACH_LENGTH, 0.11), approach, 0.018)
+        for side in (-1, 1):
+            gx = x + side * (LANE_WIDTH / 2 + GUTTER_WIDTH / 2)
+            make_gutter("Lane_%02d_Gutter" % (i + 1), gx, -9.0, 9.0, gutter)
+            cube("Approach_Edge_Trim", (gx, 11.15, 0.19), (0.035, APPROACH_LENGTH, 0.07), metal, 0.012)
+        # Foul line and subtle lane-board seams / aiming arrows.
+        cube("Foul_Line", (x, 8.72, 0.214), (LANE_WIDTH, 0.035, 0.008), dark)
+        for arrow_y in (3.4, 0.4):
+            for a in (-1, 0, 1):
+                tri = cube("Lane_Aiming_Mark", (x + a * 0.18, arrow_y, 0.214), (0.035, 0.18, 0.008), dark, 0.004)
+                tri.rotation_euler[2] = math.radians(35 if a < 0 else (-35 if a > 0 else 0))
+        # Pin deck and rear masking panel.
+        cube("Pin_Deck", (x, -9.55, 0.12), (LANE_WIDTH, 1.1, 0.12), dark, 0.015)
+        cube("Pinsetter_Masking", (x, -10.35, 1.25), (1.18, 0.22, 2.5), dark, 0.06)
+        cube("Pinsetter_Light", (x, -10.225, 2.05), (0.78, 0.018, 0.045), cyan, 0.008)
+        # Decorative pins on the six inactive lanes; lane 4 uses live Godot rigid bodies.
+        if i != CENTER_LANE:
+            for row in range(4):
+                for col in range(row + 1):
+                    px = x + (col - row / 2) * 0.19
+                    py = -8.95 - row * 0.19
+                    make_pin("Static_Pin_Lane_%02d" % (i + 1), (px, py, 0.215), white, red)
+        # Ball rack at each approach, offset to the right of its lane.
+        make_ball_rack(x + 0.73, 10.95, metal, dark, ball_mats[(i % 3):(i % 3) + 3] if i % 3 <= 2 else ball_mats[:3])
+
+    # Monitor row, one display per lane, with a matching overhead support beam.
+    cube("Monitor_Support_Beam", (0, 3.2, 5.55), (10.4, 0.16, 0.16), metal, 0.035)
+    for i, x in enumerate(lane_centers):
+        make_monitor(x, 2.9, 4.95, dark, screen, cyan, pink)
+
+    # Brick piers and wall trims add scale and break up the large blank surfaces.
+    for y in (-10.7, -4.5, 2.0, 8.5, 13.5):
+        for x in (-ROOM_WIDTH / 2 + 0.22, ROOM_WIDTH / 2 - 0.22):
+            cube("Brick_Pier", (x, y, 2.8), (0.24, 0.55, 5.6), brick, 0.025)
+    cube("Rear_Wall_Trim", (0, -14.35, 3.1), (11.8, 0.08, 0.18), metal, 0.02)
+
+    # Recessed ceiling light housings are geometry only; real lighting is added in Godot.
+    for y in (-9.0, -4.0, 1.0, 6.0, 11.0):
+        for x in (-4.2, -1.4, 1.4, 4.2):
+            cube("Ceiling_Light_Housing", (x, y, 6.015), (1.15, 0.62, 0.045), metal, 0.035)
+            cube("Ceiling_Light_Diffuser", (x, y, 5.985), (1.02, 0.49, 0.018), material("Light diffuser", (0.78, 0.82, 0.84), 0.25, 0.0, (0.72, 0.82, 1.0), 1.2), 0.025)
+
+    # Organize the generated scene and save editable + runtime versions.
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.origin_set(type="ORIGIN_GEOMETRY", center="BOUNDS")
+    bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
+    bpy.ops.export_scene.gltf(
+        filepath=str(GLB_PATH),
+        export_format="GLB",
+        use_selection=True,
+        export_apply=True,
+        export_yup=True,
+        export_materials="EXPORT",
+    )
+    print("Created bowling hall:", BLEND_PATH)
+    print("Exported Godot environment:", GLB_PATH)
+    print("Lanes:", LANE_COUNT, "| playable center lane:", CENTER_LANE + 1)
+
+if __name__ == "__main__":
+    main()
