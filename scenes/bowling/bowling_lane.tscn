@@ -15,5 +15,6 @@ albedo_color = Color(0.7254902, 0.50980395, 0.30980393, 1)
 shape = SubResource("BoxShape3D_ajvcm")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=1989806626]
+visible = false
 mesh = SubResource("BoxMesh_ajvcm")
 surface_material_override/0 = SubResource("StandardMaterial3D_ajvcm")
