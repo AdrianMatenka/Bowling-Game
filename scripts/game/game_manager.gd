@@ -10,7 +10,7 @@ enum GameState {
 @export_group("Physics Detection")
 @export var linear_velocity_threshold: float = 0.12
 @export var angular_velocity_threshold: float = 0.25
-@export var settle_time: float = 1.5
+@export var settle_time: float = 0.7
 
 @export_group("Controller")
 @export var dpad_movement_step: float = 0.025
@@ -77,11 +77,9 @@ func check_for_launch():
 
 
 func check_if_objects_stopped(delta):
+    # Once the ball has nearly stopped, give the pins a short reaction window.
+    # Do not wait for every pin to become fully stationary.
     if not ball_is_stopped():
-        stopped_time = 0.0
-        return
-
-    if not pins_are_stopped():
         stopped_time = 0.0
         return
 
