@@ -31,7 +31,7 @@ LANE_LENGTH = 18.0
 APPROACH_LENGTH = 4.5
 ROOM_WIDTH = 12.6
 ROOM_LENGTH = 29.0
-ROOM_HEIGHT = 6.2
+ROOM_HEIGHT = 5.2
 CENTER_LANE = 3
 
 def material(name, color, roughness=0.5, metallic=0.0, emission=None, emission_strength=0.0):
@@ -166,11 +166,13 @@ def make_ball_rack(x, y, metal, dark, ball_mats):
     cube("BallRack_Base", (x, y, 0.08), (0.62, 1.42, 0.12), dark, 0.035)
     for i, mat in enumerate(ball_mats):
         yy = y - 0.43 + i * 0.43
-        sphere("Decorative_BowlingBall_%d" % (i + 1), (x, yy, 0.62), 0.105 + (i % 2) * 0.012, mat)
+        ball_radius = 0.105 + (i % 2) * 0.012
+        ball_z = 0.14 + ball_radius  # Rest directly on the rack base, not suspended.
+        sphere("Decorative_BowlingBall_%d" % (i + 1), (x, yy, ball_z), ball_radius, mat)
         # Three small dark finger-hole accents on the visible upper hemisphere.
         hole = material("Temporary dark finger-hole", (0.012, 0.014, 0.022), 0.9)
         for j, angle in enumerate((0.2, 2.3, 4.4)):
-            sphere("Ball_FingerHole", (x + 0.055 * math.cos(angle), yy + 0.055 * math.sin(angle), 0.704), 0.012, hole, 12, 8)
+            sphere("Ball_FingerHole", (x + 0.055 * math.cos(angle), yy + 0.055 * math.sin(angle), ball_z + ball_radius * 0.88), 0.012, hole, 12, 8)
 
 def make_monitor(x, y, z, frame, screen, cyan, pink):
     cube("Monitor_Housing", (x, y, z), (0.92, 0.12, 0.58), frame, 0.045)
@@ -181,7 +183,36 @@ def make_monitor(x, y, z, frame, screen, cyan, pink):
         for col in range(5):
             cube("Screen_Pin_Icon", (x - 0.27 + col * 0.135, y + 0.084, z + 0.055 - row * 0.105),
                  (0.035, 0.008, 0.055), pink if row else cyan, 0.006)
-    cylinder_between("Monitor_Hanger", (x, y, z + 0.30), (x, y, 5.85), 0.025, frame)
+    cylinder_between("Monitor_Hanger", (x, y, z + 0.30), (x, y, 4.98), 0.025, frame)
+
+
+
+def make_wall_text(body, loc, rotation, size, mat, name):
+    bpy.ops.object.text_add(location=loc, rotation=rotation)
+    obj = bpy.context.object
+    obj.name = name
+    obj.data.body = body
+    obj.data.size = size
+    obj.data.extrude = 0.0015
+    obj.data.bevel_depth = 0.0008
+    obj.data.align_x = "CENTER"
+    obj.data.align_y = "CENTER"
+    obj.data.materials.append(mat)
+    return obj
+
+def make_wall_art_panel(x, y, z, facing, frame_mat, panel_mat, accent_mat, title_mat):
+    # A framed illuminated poster mounted to either side wall.
+    cube("Wall_Poster_Frame", (x, y, z), (0.12, 2.25, 1.45), frame_mat, 0.045)
+    surface_x = x + (0.075 if facing == "left" else -0.075)
+    cube("Wall_Poster_Surface", (surface_x, y, z), (0.025, 2.08, 1.28), panel_mat, 0.018)
+    # Colored graphic bands and a simple pin/ball motif.
+    for offset, mat in ((-0.42, accent_mat), (0.42, title_mat)):
+        cube("Poster_Graphic_Band", (surface_x + (0.018 if facing == "left" else -0.018), y + offset, z), (0.012, 1.82, 0.045), mat, 0.008)
+    # Text faces into the room from either wall.
+    rot_y = math.radians(90 if facing == "left" else -90)
+    text_x = surface_x + (0.026 if facing == "left" else -0.026)
+    make_wall_text("STRIKE", (text_x, y, z + 0.12), (math.radians(90), 0, rot_y), 0.30, title_mat, "Poster_Title")
+    make_wall_text("BOWL  •  PLAY  •  REPEAT", (text_x, y, z - 0.24), (math.radians(90), 0, rot_y), 0.095, accent_mat, "Poster_Subtitle")
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
@@ -244,25 +275,39 @@ def main():
                     px = x + (col - row / 2) * 0.19
                     py = -8.95 - row * 0.19
                     make_pin("Static_Pin_Lane_%02d" % (i + 1), (px, py, 0.215), white, red)
+
+        # Low dividers separate neighboring approach zones without boxing in the lanes.
+        if i < LANE_COUNT - 1:
+            divider_x = x + LANE_PITCH / 2
+            cube("Approach_Divider", (divider_x, 11.15, 0.43), (0.075, 4.25, 0.48), dark, 0.035)
+            cube("Approach_Divider_Cap", (divider_x, 11.15, 0.685), (0.105, 4.25, 0.045), metal, 0.018)
         # Ball rack at each approach, offset to the right of its lane.
         make_ball_rack(x + 0.73, 10.95, metal, dark, ball_mats[(i % 3):(i % 3) + 3] if i % 3 <= 2 else ball_mats[:3])
 
     # Monitor row, one display per lane, with a matching overhead support beam.
-    cube("Monitor_Support_Beam", (0, 3.2, 5.55), (10.4, 0.16, 0.16), metal, 0.035)
+    cube("Monitor_Support_Beam", (0, 3.2, 4.72), (10.4, 0.16, 0.16), metal, 0.035)
     for i, x in enumerate(lane_centers):
-        make_monitor(x, 2.9, 4.95, dark, screen, cyan, pink)
+        make_monitor(x, 2.9, 4.12, dark, screen, cyan, pink)
 
     # Brick piers and wall trims add scale and break up the large blank surfaces.
     for y in (-10.7, -4.5, 2.0, 8.5, 13.5):
         for x in (-ROOM_WIDTH / 2 + 0.22, ROOM_WIDTH / 2 - 0.22):
-            cube("Brick_Pier", (x, y, 2.8), (0.24, 0.55, 5.6), brick, 0.025)
+            cube("Brick_Pier", (x, y, 2.4), (0.24, 0.55, 4.8), brick, 0.025)
     cube("Rear_Wall_Trim", (0, -14.35, 3.1), (11.8, 0.08, 0.18), metal, 0.02)
+
+    # Branded wall treatments: illuminated feature sign and framed lane posters.
+    make_wall_text("STRIKE ZONE", (0, -14.30, 3.75), (math.radians(90), 0, 0), 0.92, cyan, "Main_Backwall_Sign")
+    make_wall_text("BOWLING  •  FRIENDS  •  GOOD TIMES", (0, -14.29, 3.05), (math.radians(90), 0, 0), 0.22, pink, "Main_Backwall_Tagline")
+    for y in (-8.0, -1.5, 5.0, 11.0):
+        make_wall_art_panel(-6.12, y, 3.15, "left", dark, screen, cyan, pink)
+        make_wall_art_panel(6.12, y, 3.15, "right", dark, screen, cyan, pink)
+
 
     # Recessed ceiling light housings are geometry only; real lighting is added in Godot.
     for y in (-9.0, -4.0, 1.0, 6.0, 11.0):
         for x in (-4.2, -1.4, 1.4, 4.2):
-            cube("Ceiling_Light_Housing", (x, y, 6.015), (1.15, 0.62, 0.045), metal, 0.035)
-            cube("Ceiling_Light_Diffuser", (x, y, 5.985), (1.02, 0.49, 0.018), material("Light diffuser", (0.78, 0.82, 0.84), 0.25, 0.0, (0.72, 0.82, 1.0), 1.2), 0.025)
+            cube("Ceiling_Light_Housing", (x, y, 5.015), (1.15, 0.62, 0.045), metal, 0.035)
+            cube("Ceiling_Light_Diffuser", (x, y, 4.985), (1.02, 0.49, 0.018), material("Light diffuser", (0.78, 0.82, 0.84), 0.25, 0.0, (0.72, 0.82, 1.0), 1.2), 0.025)
 
     # Organize the generated scene and save editable + runtime versions.
     bpy.ops.object.select_all(action="SELECT")
