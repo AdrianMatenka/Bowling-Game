@@ -197,8 +197,8 @@ func process_swing():
 
 
 func calculate_hook_amount() -> float:
-	# Phone upright is ACC X ~= -1 g. The confirmed left/right tilt
-	# is represented by ACC Y, with right tilt producing a positive angle.
+	# Natural phone position is the former maximum-right pose (about +90 degrees).
+	# Hook is measured relative to that fixed reference angle.
 	var acc_x = float(latest_data.get("acc_x", -1.0))
 	var acc_y = float(latest_data.get("acc_y", 0.0))
 	var measured_angle = rad_to_deg(atan2(-acc_y, -acc_x))
