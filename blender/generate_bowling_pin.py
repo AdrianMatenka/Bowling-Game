@@ -84,10 +84,29 @@ def smooth_profile(points, steps_per_segment=8):
 def make_material(name, color, roughness):
     material = bpy.data.materials.new(name)
     material.diffuse_color = (*color, 1.0)
-    material.use_nodes = True
-    principled = material.node_tree.nodes.get("Principled BSDF")
+    # Build the node graph explicitly. Blender versions may create the
+    # Principled node with a localized or version-dependent name.
+    nodes = material.node_tree.nodes
+    principled = next(
+        (node for node in nodes if node.bl_idname == "ShaderNodeBsdfPrincipled"),
+        None,
+    )
+    if principled is None:
+        principled = nodes.new("ShaderNodeBsdfPrincipled")
+
+    output = next(
+        (node for node in nodes if node.bl_idname == "ShaderNodeOutputMaterial"),
+        None,
+    )
+    if output is None:
+        output = nodes.new("ShaderNodeOutputMaterial")
+
     principled.inputs["Base Color"].default_value = (*color, 1.0)
     principled.inputs["Roughness"].default_value = roughness
+
+    surface_input = output.inputs.get("Surface")
+    if surface_input is not None and not surface_input.is_linked:
+        material.node_tree.links.new(principled.outputs["BSDF"], surface_input)
     return material
 
 
