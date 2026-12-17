@@ -22,7 +22,7 @@ const NEUTRAL_GYRO_YAW = 0.6862
 @export var maximum_swing_value: float = 230.0
 
 # Minimalna siła dopuszczająca wykonanie rzutu.
-@export_range(0.0, 1.0) var minimum_throw_strength: float = 0.15
+@export_range(0.0, 1.0) var minimum_throw_strength: float = 0.55
 
 # Phone tilt mapping for the bowling hook.
 @export_range(0.0, 15.0) var tilt_dead_zone_degrees: float = 3.0
