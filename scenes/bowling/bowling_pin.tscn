@@ -1,5 +1,7 @@
 [gd_scene format=3 uid="uid://ebxscwwr8ixw"]
 
+[ext_resource type="PackedScene" uid="uid://l15i1c2eb7qr" path="res://assets/models/bowling_pin.glb" id="1_obtgy"]
+
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_pin"]
 friction = 0.35
 bounce = 0.01
@@ -19,74 +21,27 @@ height = 0.12
 [sub_resource type="SphereShape3D" id="SphereShape3D_head"]
 radius = 0.039
 
-[sub_resource type="CapsuleMesh" id="CapsuleMesh_base"]
-radius = 0.055
-height = 0.11
-radial_segments = 32
-rings = 12
-
-[sub_resource type="CapsuleMesh" id="CapsuleMesh_body"]
-radius = 0.049
-height = 0.19
-radial_segments = 24
-rings = 8
-
-[sub_resource type="CapsuleMesh" id="CapsuleMesh_neck"]
-radius = 0.027
-height = 0.12
-radial_segments = 24
-rings = 8
-
-[sub_resource type="SphereMesh" id="SphereMesh_head"]
-radius = 0.039
-height = 0.078
-radial_segments = 24
-rings = 12
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_pin"]
-albedo_color = Color(0.94, 0.93, 0.88, 1)
-roughness = 0.32
-
 [node name="BowlingPin" type="RigidBody3D" unique_id=1767468245]
 mass = 1.5
 physics_material_override = SubResource("PhysicsMaterial_pin")
+continuous_cd = true
 linear_damp = 0.08
 angular_damp = 0.12
-continuous_cd = true
-can_sleep = true
 
-[node name="CollisionBase" type="CollisionShape3D" parent="."]
-position = Vector3(0, 0.047, 0)
+[node name="CollisionBase" type="CollisionShape3D" parent="." unique_id=1009406762]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.047, 0)
 shape = SubResource("CapsuleShape3D_base")
 
-[node name="CollisionBody" type="CollisionShape3D" parent="."]
-position = Vector3(0, 0.125, 0)
+[node name="CollisionBody" type="CollisionShape3D" parent="." unique_id=945168565]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.125, 0)
 shape = SubResource("CapsuleShape3D_body")
 
-[node name="CollisionNeck" type="CollisionShape3D" parent="."]
-position = Vector3(0, 0.255, 0)
+[node name="CollisionNeck" type="CollisionShape3D" parent="." unique_id=892553475]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.255, 0)
 shape = SubResource("CapsuleShape3D_neck")
 
-[node name="CollisionHead" type="CollisionShape3D" parent="."]
-position = Vector3(0, 0.34, 0)
+[node name="CollisionHead" type="CollisionShape3D" parent="." unique_id=1475053775]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.34, 0)
 shape = SubResource("SphereShape3D_head")
 
-[node name="VisualBase" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.055, 0)
-mesh = SubResource("CapsuleMesh_base")
-surface_material_override/0 = SubResource("StandardMaterial3D_pin")
-
-[node name="VisualBody" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.125, 0)
-mesh = SubResource("CapsuleMesh_body")
-surface_material_override/0 = SubResource("StandardMaterial3D_pin")
-
-[node name="VisualNeck" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.255, 0)
-mesh = SubResource("CapsuleMesh_neck")
-surface_material_override/0 = SubResource("StandardMaterial3D_pin")
-
-[node name="VisualHead" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.34, 0)
-mesh = SubResource("SphereMesh_head")
-surface_material_override/0 = SubResource("StandardMaterial3D_pin")
+[node name="bowling_pin" parent="." unique_id=1486675384 instance=ExtResource("1_obtgy")]
