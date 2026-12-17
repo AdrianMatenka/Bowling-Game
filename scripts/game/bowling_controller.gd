@@ -7,7 +7,7 @@ signal controller_data_updated(data: Dictionary)
 signal throw_requested(strength: float)
 signal position_adjusted(direction: int)
 
-const PHONE_IP = "192.168.1.101"
+const PHONE_IP = "192.168.1.100"
 
 # Wartości odczytane w pionowej pozycji telefonu.
 # Są tymczasowe i będą później kalibrowane.
@@ -24,9 +24,10 @@ const NEUTRAL_GYRO_YAW = 0.6862
 # Minimalna siła dopuszczająca wykonanie rzutu.
 @export_range(0.0, 1.0) var minimum_throw_strength: float = 0.15
 
-# Krótka przerwa po puszczeniu D-Pada, która odfiltrowuje
-# chwilowe zaniki stanu przychodzącego z telefonu.
+# D-Pad: pojedynczy ruch po naciśnięciu, potem powtarzanie przy trzymaniu.
 @export var dpad_release_debounce: float = 0.12
+@export var dpad_initial_repeat_delay: float = 0.25
+@export var dpad_repeat_interval: float = 0.08
 
 var dsu_controller: DSUController
 
@@ -40,6 +41,10 @@ var left_previous: bool = false
 var right_previous: bool = false
 var left_release_time: float = 0.0
 var right_release_time: float = 0.0
+var left_hold_time: float = 0.0
+var right_hold_time: float = 0.0
+var left_repeat_time: float = 0.0
+var right_repeat_time: float = 0.0
 
 var swing_armed: bool = false
 var swing_peak: float = 0.0
@@ -95,24 +100,46 @@ func process_dpad(delta: float):
 		if not left_previous:
 			position_adjusted.emit(-1)
 			print("D-PAD LEFT")
+			left_hold_time = 0.0
+			left_repeat_time = 0.0
+		else:
+			left_hold_time += delta
+			if left_hold_time >= dpad_initial_repeat_delay:
+				left_repeat_time += delta
+				while left_repeat_time >= dpad_repeat_interval:
+					left_repeat_time -= dpad_repeat_interval
+					position_adjusted.emit(-1)
 		left_previous = true
 	elif left_previous:
 		left_release_time += delta
 		if left_release_time >= dpad_release_debounce:
 			left_previous = false
 			left_release_time = 0.0
+			left_hold_time = 0.0
+			left_repeat_time = 0.0
 
 	if right_pressed:
 		right_release_time = 0.0
 		if not right_previous:
 			position_adjusted.emit(1)
 			print("D-PAD RIGHT")
+			right_hold_time = 0.0
+			right_repeat_time = 0.0
+		else:
+			right_hold_time += delta
+			if right_hold_time >= dpad_initial_repeat_delay:
+				right_repeat_time += delta
+				while right_repeat_time >= dpad_repeat_interval:
+					right_repeat_time -= dpad_repeat_interval
+					position_adjusted.emit(1)
 		right_previous = true
 	elif right_previous:
 		right_release_time += delta
 		if right_release_time >= dpad_release_debounce:
 			right_previous = false
 			right_release_time = 0.0
+			right_hold_time = 0.0
+			right_repeat_time = 0.0
 
 
 func process_swing():
@@ -171,6 +198,10 @@ func reset_dpad_state():
 	right_previous = false
 	left_release_time = 0.0
 	right_release_time = 0.0
+	left_hold_time = 0.0
+	right_hold_time = 0.0
+	left_repeat_time = 0.0
+	right_repeat_time = 0.0
 
 
 func get_controller_data() -> Dictionary:
