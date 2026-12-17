@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://bbhk82lqtsm20"]
 
 [ext_resource type="Script" uid="uid://cb8q2lm6n4sap" path="res://scripts/bowling/bowling_ball.gd" id="1_lxmxr"]
+[ext_resource type="PackedScene" path="res://assets/models/bowling_ball.glb" id="2_model"]
 
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_obtgy"]
 friction = 0.35
@@ -8,15 +9,6 @@ bounce = 0.02
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_fif11"]
 radius = 0.108
-
-[sub_resource type="SphereMesh" id="SphereMesh_hhbpu"]
-radius = 0.108
-height = 0.216
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_a1boc"]
-albedo_color = Color(0, 0.016062737, 1, 1)
-metallic = 0.15
-roughness = 0.2
 
 [node name="BowlingBall" type="RigidBody3D" unique_id=88402058]
 mass = 7.5
@@ -28,6 +20,4 @@ script = ExtResource("1_lxmxr")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1141320465]
 shape = SubResource("SphereShape3D_fif11")
 
-[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=1073809335]
-mesh = SubResource("SphereMesh_hhbpu")
-surface_material_override/0 = SubResource("StandardMaterial3D_a1boc")
+[node name="BowlingBallModel" parent="." instance=ExtResource("2_model")]
