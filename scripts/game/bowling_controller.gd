@@ -4,7 +4,7 @@ signal controller_connected
 signal controller_disconnected
 signal controller_data_updated(data: Dictionary)
 
-signal throw_requested(strength: float)
+signal throw_requested(strength: float, hook: float)
 signal position_adjusted(direction: int)
 
 const PHONE_IP = "192.168.1.100"
@@ -23,6 +23,10 @@ const NEUTRAL_GYRO_YAW = 0.6862
 
 # Minimalna siła dopuszczająca wykonanie rzutu.
 @export_range(0.0, 1.0) var minimum_throw_strength: float = 0.15
+
+# Phone tilt mapping for the bowling hook.
+@export_range(0.0, 15.0) var tilt_dead_zone_degrees: float = 3.0
+@export_range(5.0, 60.0) var maximum_hook_tilt_degrees: float = 30.0
 
 # D-Pad: pojedynczy ruch po naciśnięciu, potem powtarzanie przy trzymaniu.
 @export var dpad_release_debounce: float = 0.12
@@ -48,6 +52,7 @@ var right_repeat_time: float = 0.0
 
 var swing_armed: bool = false
 var swing_peak: float = 0.0
+var prepared_hook_amount: float = 0.0
 
 
 func _ready():
@@ -149,7 +154,9 @@ func process_swing():
 	if button_b and not button_b_previous:
 		swing_armed = false
 		swing_peak = 0.0
+		prepared_hook_amount = calculate_hook_amount()
 		print("B PRESSED - THROW PREPARATION")
+		print("Prepared hook: ", prepared_hook_amount)
 
 	if button_b:
 		# Żyroskop mierzy prędkość kątową. Na tym etapie używamy
@@ -178,7 +185,8 @@ func process_swing():
 			print("THROW RELEASED")
 			print("Swing peak: ", swing_peak)
 			print("Swing strength: ", strength)
-			throw_requested.emit(strength)
+			print("Hook amount: ", prepared_hook_amount)
+			throw_requested.emit(strength, prepared_hook_amount)
 		else:
 			print("B RELEASED - NO VALID SWING. Peak: ", swing_peak)
 
@@ -187,9 +195,30 @@ func process_swing():
 	button_b_previous = button_b
 
 
+func calculate_hook_amount() -> float:
+	# Phone upright is ACC X ~= -1 g. The confirmed left/right tilt
+	# is represented by ACC Y, with right tilt producing a positive angle.
+	var acc_x = float(latest_data.get("acc_x", -1.0))
+	var acc_y = float(latest_data.get("acc_y", 0.0))
+	var tilt_angle = rad_to_deg(atan2(-acc_y, -acc_x))
+	var absolute_angle = absf(tilt_angle)
+
+	if absolute_angle <= tilt_dead_zone_degrees:
+		return 0.0
+
+	var usable_angle = minf(absolute_angle, maximum_hook_tilt_degrees)
+	var normalized = inverse_lerp(
+		tilt_dead_zone_degrees,
+		maximum_hook_tilt_degrees,
+		usable_angle
+	)
+	return signf(tilt_angle) * clampf(normalized, 0.0, 1.0)
+
+
 func reset_swing_state():
 	swing_armed = false
 	swing_peak = 0.0
+	prepared_hook_amount = 0.0
 	button_b_previous = false
 
 
