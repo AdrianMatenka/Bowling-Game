@@ -1,13 +1,14 @@
 
 extends Control
 
-const PHONE_IP = "192.168.1.101"
+const PHONE_IP = "192.168.1.100"
 
 var dsu: DSUController
 
 var status_label: Label
 var acc_label: Label
 var gyro_label: Label
+var tilt_label: Label
 var buttons_label: Label
 
 var refresh_timer := 0.0
@@ -77,6 +78,10 @@ func build_interface():
 	gyro_label.add_theme_font_size_override("font_size", 18)
 	layout.add_child(gyro_label)
 
+	tilt_label = Label.new()
+	tilt_label.add_theme_font_size_override("font_size", 22)
+	layout.add_child(tilt_label)
+
 	separator = HSeparator.new()
 	layout.add_child(separator)
 
@@ -108,6 +113,16 @@ func update_interface():
 			data["gyro_yaw"]
 		]
 	)
+
+	# The phone is neutral when ACC X is approximately -1 g.
+	# Positive tilt means the phone is rotated to the user's right.
+	var tilt_angle = rad_to_deg(atan2(-float(data["acc_y"]), -float(data["acc_x"])))
+	var tilt_direction = "NEUTRAL"
+	if tilt_angle > 3.0:
+		tilt_direction = "RIGHT"
+	elif tilt_angle < -3.0:
+		tilt_direction = "LEFT"
+	tilt_label.text = "PHONE TILT: %.1f° | %s" % [tilt_angle, tilt_direction]
 
 	buttons_label.text = (
 		"BUTTONS\n" +
