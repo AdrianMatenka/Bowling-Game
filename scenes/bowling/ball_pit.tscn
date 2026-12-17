@@ -1,0 +1,73 @@
+[gd_scene format=3]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_pit"]
+friction = 0.9
+bounce = 0.0
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
+size = Vector3(1.8, 0.2, 3.8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_side"]
+size = Vector3(0.15, 0.8, 3.8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_back"]
+size = Vector3(1.8, 0.8, 0.15)
+
+[sub_resource type="BoxMesh" id="BoxMesh_floor"]
+size = Vector3(1.8, 0.2, 3.8)
+
+[sub_resource type="BoxMesh" id="BoxMesh_side"]
+size = Vector3(0.15, 0.8, 3.8)
+
+[sub_resource type="BoxMesh" id="BoxMesh_back"]
+size = Vector3(1.8, 0.8, 0.15)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_pit"]
+albedo_color = Color(0.12, 0.13, 0.15, 1)
+roughness = 0.85
+
+[node name="BallPit" type="Node3D"]
+
+[node name="Floor" type="StaticBody3D" parent="."]
+position = Vector3(0, -0.35, 0)
+physics_material_override = SubResource("PhysicsMaterial_pit")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Floor"]
+shape = SubResource("BoxShape3D_floor")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Floor"]
+mesh = SubResource("BoxMesh_floor")
+surface_material_override/0 = SubResource("StandardMaterial3D_pit")
+
+[node name="LeftWall" type="StaticBody3D" parent="."]
+position = Vector3(-0.825, 0.05, 0)
+physics_material_override = SubResource("PhysicsMaterial_pit")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="LeftWall"]
+shape = SubResource("BoxShape3D_side")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="LeftWall"]
+mesh = SubResource("BoxMesh_side")
+surface_material_override/0 = SubResource("StandardMaterial3D_pit")
+
+[node name="RightWall" type="StaticBody3D" parent="."]
+position = Vector3(0.825, 0.05, 0)
+physics_material_override = SubResource("PhysicsMaterial_pit")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="RightWall"]
+shape = SubResource("BoxShape3D_side")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="RightWall"]
+mesh = SubResource("BoxMesh_side")
+surface_material_override/0 = SubResource("StandardMaterial3D_pit")
+
+[node name="BackWall" type="StaticBody3D" parent="."]
+position = Vector3(0, 0.05, -1.975)
+physics_material_override = SubResource("PhysicsMaterial_pit")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="BackWall"]
+shape = SubResource("BoxShape3D_back")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="BackWall"]
+mesh = SubResource("BoxMesh_back")
+surface_material_override/0 = SubResource("StandardMaterial3D_pit")
