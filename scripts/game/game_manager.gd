@@ -304,8 +304,9 @@ func _on_throw_requested(strength: float, hook: float):
         return
 
     print("Phone throw strength: ", strength)
+    print("Phone hook amount: ", hook)
 
-    ball.launch(strength)
+    ball.launch(strength, hook)
 
 
 func _on_manual_ball_reset_requested():
