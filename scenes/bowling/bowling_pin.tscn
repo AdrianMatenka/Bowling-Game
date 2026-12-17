@@ -5,8 +5,8 @@ friction = 0.35
 bounce = 0.01
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_base"]
-radius = 0.055
-height = 0.11
+radius = 0.047
+height = 0.094
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.049
@@ -56,7 +56,7 @@ continuous_cd = true
 can_sleep = true
 
 [node name="CollisionBase" type="CollisionShape3D" parent="."]
-position = Vector3(0, 0.055, 0)
+position = Vector3(0, 0.047, 0)
 shape = SubResource("CapsuleShape3D_base")
 
 [node name="CollisionBody" type="CollisionShape3D" parent="."]
