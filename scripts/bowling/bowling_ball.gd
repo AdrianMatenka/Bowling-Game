@@ -1,5 +1,6 @@
-
 extends RigidBody3D
+
+signal manual_reset_requested
 
 @export_group("Movement")
 @export var steering_force: float = 18.0
@@ -42,6 +43,7 @@ func handle_actions():
 
     if Input.is_action_just_pressed("reset_ball"):
         reset_ball()
+        manual_reset_requested.emit()
 
 
 func launch(strength: float = 1.0):
