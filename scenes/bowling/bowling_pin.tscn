@@ -1,0 +1,31 @@
+[gd_scene format=3 uid="uid://ebxscwwr8ixw"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_4kck6"]
+friction = 0.5
+bounce = 0.02
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_17bov"]
+margin = 0.001
+radius = 0.055
+height = 0.38
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_jpqly"]
+radius = 0.055
+height = 0.38
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_3pfyu"]
+
+[node name="BowlingPin" type="RigidBody3D" unique_id=1767468245]
+mass = 1.5
+physics_material_override = SubResource("PhysicsMaterial_4kck6")
+linear_damp = 0.3
+angular_damp = 0.6
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=878241807]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.19, 0)
+shape = SubResource("CapsuleShape3D_17bov")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=829703723]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.19, 0)
+mesh = SubResource("CapsuleMesh_jpqly")
+surface_material_override/0 = SubResource("StandardMaterial3D_3pfyu")

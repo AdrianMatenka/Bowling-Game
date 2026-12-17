@@ -1,0 +1,19 @@
+[gd_scene format=3 uid="uid://b3l2nh2a7yors"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ajvcm"]
+size = Vector3(1.2, 0.2, 18)
+
+[sub_resource type="BoxMesh" id="BoxMesh_ajvcm"]
+size = Vector3(1.2, 0.2, 18)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ajvcm"]
+albedo_color = Color(0.7254902, 0.50980395, 0.30980393, 1)
+
+[node name="BowlingLane" type="StaticBody3D" unique_id=1258174295]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=630351990]
+shape = SubResource("BoxShape3D_ajvcm")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=1989806626]
+mesh = SubResource("BoxMesh_ajvcm")
+surface_material_override/0 = SubResource("StandardMaterial3D_ajvcm")

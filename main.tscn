@@ -1,19 +1,51 @@
 [gd_scene format=3 uid="uid://bn6b80q25bhta"]
 
-[ext_resource type="Script" uid="uid://clpugh0d37ntc" path="res://scripts/game/test_dsu.gd" id="1_ig7tw"]
+[ext_resource type="Script" uid="uid://d3ona5t62yfei" path="res://scripts/game/debug/test_dsu.gd" id="1_ig7tw"]
+[ext_resource type="PackedScene" uid="uid://b3l2nh2a7yors" path="res://scenes/bowling/bowling_lane.tscn" id="2_0xm2m"]
+[ext_resource type="PackedScene" uid="uid://bbhk82lqtsm20" path="res://scenes/bowling/bowling_ball.tscn" id="3_h2yge"]
+[ext_resource type="PackedScene" uid="uid://diqsowrohdoa4" path="res://scenes/bowling/pin_formation.tscn" id="4_1bvp3"]
+[ext_resource type="Script" uid="uid://d12ifvwm0cg6p" path="res://scripts/bowling/pin_formation.gd" id="5_lquwl"]
+[ext_resource type="Script" uid="uid://c2lllcr004r1q" path="res://scripts/game/game_manager.gd" id="6_7mycd"]
+[ext_resource type="Script" uid="uid://c7hgvg4swwj3c" path="res://scripts/game/bowling_controller.gd" id="7_272bh"]
 
-[sub_resource type="BoxMesh" id="BoxMesh_7dm0k"]
+[sub_resource type="BoxShape3D" id="BoxShape3D_ig7tw"]
+size = Vector3(20, 0.5, 40)
 
-[node name="Main" type="Node3D" unique_id=1137582630]
+[sub_resource type="BoxMesh" id="BoxMesh_ig7tw"]
+size = Vector3(20, 0.5, 40)
+
+[node name="Game" type="Node3D" unique_id=1137582630]
 script = ExtResource("1_ig7tw")
 
 [node name="MainCamera" type="Camera3D" parent="." unique_id=1021229414]
-transform = Transform3D(1, 0, 0, 0, 0.9396926, 0.34202012, 0, -0.34202012, 0.9396926, 0, 5, 10)
+transform = Transform3D(1, 0, 0, 0, 0.9396925, 0.3420201, 0, -0.3420201, 0.9396925, 0, 2.5, 10)
 
 [node name="MainLight" type="DirectionalLight3D" parent="." unique_id=605773608]
+transform = Transform3D(0.8660254, 0.35355338, -0.35355338, 0, 0.70710677, 0.70710677, 0.5, -0.6123724, 0.6123724, 0, 0, 0)
+light_energy = 2.0
 
-[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=1332425934]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
-mesh = SubResource("BoxMesh_7dm0k")
+[node name="Ground" type="StaticBody3D" parent="." unique_id=1331820871]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 0)
 
-[node name="BowlingTest" type="BowlingTest" parent="." unique_id=1732877597]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground" unique_id=1067445756]
+shape = SubResource("BoxShape3D_ig7tw")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Ground" unique_id=438865441]
+mesh = SubResource("BoxMesh_ig7tw")
+
+[node name="BowlingLane" parent="." unique_id=1258174295 instance=ExtResource("2_0xm2m")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.11, 0)
+
+[node name="BowlingBall" parent="." unique_id=88402058 instance=ExtResource("3_h2yge")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 6)
+linear_damp = 0.02
+
+[node name="PinFormation" parent="." unique_id=1526911996 instance=ExtResource("4_1bvp3")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -7)
+script = ExtResource("5_lquwl")
+
+[node name="GameManager" type="Node" parent="." unique_id=2146416034]
+script = ExtResource("6_7mycd")
+
+[node name="BowlingController" type="Node" parent="." unique_id=410943217]
+script = ExtResource("7_272bh")
