@@ -157,22 +157,23 @@ def make_pin(name, loc, white, red):
 
 def make_ball_rack(x, y, metal, dark, ball_mats):
     # Compact return stand: two rails, four legs and three decorative balls.
-    z0 = 0.38
-    for yy in (y - 0.62, y + 0.62):
-        cylinder_between("BallRack_Rail", (x - 0.26, yy, z0), (x + 0.26, yy, z0), 0.035, metal)
-    for xx in (x - 0.25, x + 0.25):
-        for yy in (y - 0.55, y + 0.55):
-            cylinder_between("BallRack_Leg", (xx, yy, 0.05), (xx, yy, z0), 0.026, metal)
-    cube("BallRack_Base", (x, y, 0.08), (0.62, 1.42, 0.12), dark, 0.035)
+    # A compact, open ball-return rack. Balls rest on two padded rails at visible height.
+    rail_z = 0.43
+    for xx in (x - 0.24, x + 0.24):
+        cylinder_between("BallRack_Rail", (xx, y - 0.68, rail_z), (xx, y + 0.68, rail_z), 0.045, dark)
+    for xx in (x - 0.24, x + 0.24):
+        for yy in (y - 0.58, y + 0.58):
+            cylinder_between("BallRack_Leg", (xx, yy, 0.06), (xx, yy, rail_z), 0.028, metal)
+    cube("BallRack_Foot", (x, y, 0.055), (0.72, 1.52, 0.09), dark, 0.035)
     for i, mat in enumerate(ball_mats):
         yy = y - 0.43 + i * 0.43
         ball_radius = 0.105 + (i % 2) * 0.012
-        ball_z = 0.14 + ball_radius  # Rest directly on the rack base, not suspended.
+        ball_z = rail_z + ball_radius * 0.72
         sphere("Decorative_BowlingBall_%d" % (i + 1), (x, yy, ball_z), ball_radius, mat)
-        # Three small dark finger-hole accents on the visible upper hemisphere.
+        # Small dark finger-hole accents on the side facing the player.
         hole = material("Temporary dark finger-hole", (0.012, 0.014, 0.022), 0.9)
         for j, angle in enumerate((0.2, 2.3, 4.4)):
-            sphere("Ball_FingerHole", (x + 0.055 * math.cos(angle), yy + 0.055 * math.sin(angle), ball_z + ball_radius * 0.88), 0.012, hole, 12, 8)
+            sphere("Ball_FingerHole", (x + ball_radius * 0.88, yy + 0.025 * math.cos(angle), ball_z + 0.025 * math.sin(angle)), 0.012, hole, 12, 8)
 
 def make_monitor(x, y, z, frame, screen, cyan, pink):
     cube("Monitor_Housing", (x, y, z), (0.92, 0.12, 0.58), frame, 0.045)
@@ -276,13 +277,24 @@ def main():
                     py = -8.95 - row * 0.19
                     make_pin("Static_Pin_Lane_%02d" % (i + 1), (px, py, 0.215), white, red)
 
-        # Low dividers separate neighboring approach zones without boxing in the lanes.
+        # Low separators run BETWEEN the lanes, alongside the gutters.
+        # They stop before the pin deck and approach, so they never obstruct the throw.
         if i < LANE_COUNT - 1:
             divider_x = x + LANE_PITCH / 2
-            cube("Approach_Divider", (divider_x, 11.15, 0.43), (0.075, 4.25, 0.48), dark, 0.035)
-            cube("Approach_Divider_Cap", (divider_x, 11.15, 0.685), (0.105, 4.25, 0.045), metal, 0.018)
+            cube("Lane_Separator", (divider_x, 0.0, 0.34), (0.055, 17.6, 0.34), dark, 0.025)
+            cube("Lane_Separator_Cap", (divider_x, 0.0, 0.515), (0.075, 17.6, 0.035), metal, 0.012)
         # Ball rack at each approach, offset to the right of its lane.
-        make_ball_rack(x + 0.73, 10.95, metal, dark, ball_mats[(i % 3):(i % 3) + 3] if i % 3 <= 2 else ball_mats[:3])
+        make_ball_rack(x + 0.78, 12.35, metal, dark, ball_mats[(i % 3):(i % 3) + 3] if i % 3 <= 2 else ball_mats[:3])
+
+
+    # Ball collection pit behind the pin decks: recessed dark trough and return machinery.
+    cube("Ball_Pit_Recess", (0, -11.15, -0.02), (10.4, 2.35, 0.16), dark, 0.06)
+    cube("Ball_Pit_Back_Housing", (0, -12.45, 0.62), (10.2, 0.42, 1.15), dark, 0.08)
+    cube("Ball_Pit_Conveyor", (0, -11.25, 0.12), (9.8, 1.85, 0.10), metal, 0.025)
+    for x in (-4.7, -3.2, -1.6, 0.0, 1.6, 3.2, 4.7):
+        cylinder_between("Ball_Pit_Roller", (x, -12.0, 0.24), (x, -10.55, 0.24), 0.055, metal)
+    # A low rear lip visually hides the end of the ball channel.
+    cube("Ball_Pit_Lip", (0, -10.05, 0.32), (10.3, 0.16, 0.55), dark, 0.035)
 
     # Monitor row, one display per lane, with a matching overhead support beam.
     cube("Monitor_Support_Beam", (0, 3.2, 4.72), (10.4, 0.16, 0.16), metal, 0.035)
@@ -296,7 +308,7 @@ def main():
     cube("Rear_Wall_Trim", (0, -14.35, 3.1), (11.8, 0.08, 0.18), metal, 0.02)
 
     # Branded wall treatments: illuminated feature sign and framed lane posters.
-    make_wall_text("STRIKE ZONE", (0, -14.30, 3.75), (math.radians(-90), 0, 0), 0.92, cyan, "Main_Backwall_Sign")
+    make_wall_text("STRIKE ZONE", (0, -14.30, 3.75), (math.radians(-90), 0, math.pi), 0.92, cyan, "Main_Backwall_Sign")
     make_wall_text("BOWLING  •  FRIENDS  •  GOOD TIMES", (0, -14.29, 3.05), (math.radians(-90), 0, 0), 0.22, pink, "Main_Backwall_Tagline")
     for y in (-8.0, -1.5, 5.0, 11.0):
         make_wall_art_panel(-6.12, y, 3.15, "left", dark, screen, cyan, pink)
