@@ -212,8 +212,8 @@ def make_wall_art_panel(x, y, z, facing, frame_mat, panel_mat, accent_mat, title
     # Text faces into the room from either wall.
     rot_y = math.radians(90 if facing == "left" else -90)
     text_x = surface_x + (0.026 if facing == "left" else -0.026)
-    make_wall_text("STRIKE", (text_x, y, z + 0.12), (math.radians(90), 0, rot_y), 0.30, title_mat, "Poster_Title")
-    make_wall_text("BOWL  •  PLAY  •  REPEAT", (text_x, y, z - 0.24), (math.radians(90), 0, rot_y), 0.095, accent_mat, "Poster_Subtitle")
+    make_wall_text("STRIKE", (text_x, y, z + 0.12), (math.radians(90), 0, rot_y + math.pi), 0.30, title_mat, "Poster_Title")
+    make_wall_text("BOWL  •  PLAY  •  REPEAT", (text_x, y, z - 0.24), (math.radians(90), 0, rot_y + math.pi), 0.095, accent_mat, "Poster_Subtitle")
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
@@ -309,7 +309,7 @@ def main():
 
     # Branded wall treatments: illuminated feature sign and framed lane posters.
     make_wall_text("STRIKE ZONE", (0, -14.30, 3.75), (math.radians(-90), 0, math.pi), 0.92, cyan, "Main_Backwall_Sign")
-    make_wall_text("BOWLING  •  FRIENDS  •  GOOD TIMES", (0, -14.29, 3.05), (math.radians(-90), 0, 0), 0.22, pink, "Main_Backwall_Tagline")
+    make_wall_text("BOWLING  •  FRIENDS  •  GOOD TIMES", (0, -14.29, 3.05), (math.radians(-90), 0, math.pi), 0.22, pink, "Main_Backwall_Tagline")
     for y in (-8.0, -1.5, 5.0, 11.0):
         make_wall_art_panel(-6.12, y, 3.15, "left", dark, screen, cyan, pink)
         make_wall_art_panel(6.12, y, 3.15, "right", dark, screen, cyan, pink)
