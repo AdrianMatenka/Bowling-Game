@@ -27,6 +27,7 @@ const NEUTRAL_GYRO_YAW = 0.6862
 # Phone tilt mapping for the bowling hook.
 @export_range(0.0, 15.0) var tilt_dead_zone_degrees: float = 3.0
 @export_range(5.0, 60.0) var maximum_hook_tilt_degrees: float = 30.0
+@export var neutral_tilt_angle_degrees: float = 90.0
 
 # D-Pad: pojedynczy ruch po naciśnięciu, potem powtarzanie przy trzymaniu.
 @export var dpad_release_debounce: float = 0.12
@@ -200,7 +201,8 @@ func calculate_hook_amount() -> float:
 	# is represented by ACC Y, with right tilt producing a positive angle.
 	var acc_x = float(latest_data.get("acc_x", -1.0))
 	var acc_y = float(latest_data.get("acc_y", 0.0))
-	var tilt_angle = rad_to_deg(atan2(-acc_y, -acc_x))
+	var measured_angle = rad_to_deg(atan2(-acc_y, -acc_x))
+	var tilt_angle = wrapf(measured_angle - neutral_tilt_angle_degrees, -180.0, 180.0)
 	var absolute_angle = absf(tilt_angle)
 
 	if absolute_angle <= tilt_dead_zone_degrees:
