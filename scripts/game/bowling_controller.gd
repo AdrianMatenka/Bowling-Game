@@ -53,6 +53,7 @@ var right_repeat_time: float = 0.0
 
 var swing_armed: bool = false
 var swing_peak: float = 0.0
+var swing_peak_axes: Vector3 = Vector3.ZERO
 var prepared_hook_amount: float = 0.0
 
 
@@ -155,16 +156,24 @@ func process_swing():
 	if button_b and not button_b_previous:
 		swing_armed = false
 		swing_peak = 0.0
+		swing_peak_axes = Vector3.ZERO
 		prepared_hook_amount = calculate_hook_amount()
 		print("B PRESSED - THROW PREPARATION")
 		print("Prepared hook: ", prepared_hook_amount)
 
 	if button_b:
-		# Żyroskop mierzy prędkość kątową. Na tym etapie używamy
-		# odchylenia osi roll od wartości neutralnej telefonu.
-		var gyro_roll = float(latest_data.get("gyro_roll", 0.0))
-		var swing_value = abs(gyro_roll - NEUTRAL_GYRO_ROLL)
-		swing_peak = maxf(swing_peak, swing_value)
+		# Use all three gyroscope axes so the swing is detected regardless
+		# of how the phone rotates in the user's hand.
+		var gyro_delta = Vector3(
+			float(latest_data.get("gyro_pitch", 0.0)) - NEUTRAL_GYRO_PITCH,
+			float(latest_data.get("gyro_roll", 0.0)) - NEUTRAL_GYRO_ROLL,
+			float(latest_data.get("gyro_yaw", 0.0)) - NEUTRAL_GYRO_YAW
+		)
+		var swing_value = gyro_delta.length()
+
+		if swing_value > swing_peak:
+			swing_peak = swing_value
+			swing_peak_axes = gyro_delta
 
 		if not swing_armed and swing_peak >= swing_threshold:
 			swing_armed = true
@@ -185,6 +194,7 @@ func process_swing():
 
 			print("THROW RELEASED")
 			print("Swing peak: ", swing_peak)
+			print("Swing peak axes (pitch, roll, yaw): ", swing_peak_axes)
 			print("Swing strength: ", strength)
 			print("Hook amount: ", prepared_hook_amount)
 			throw_requested.emit(strength, prepared_hook_amount)
@@ -220,6 +230,7 @@ func calculate_hook_amount() -> float:
 func reset_swing_state():
 	swing_armed = false
 	swing_peak = 0.0
+	swing_peak_axes = Vector3.ZERO
 	prepared_hook_amount = 0.0
 	button_b_previous = false
 
