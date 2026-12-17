@@ -4,9 +4,9 @@
 friction = 0.35
 bounce = 0.01
 
-[sub_resource type="CylinderShape3D" id="CylinderShape3D_base"]
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_base"]
 radius = 0.055
-height = 0.075
+height = 0.11
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.049
@@ -19,11 +19,11 @@ height = 0.12
 [sub_resource type="SphereShape3D" id="SphereShape3D_head"]
 radius = 0.039
 
-[sub_resource type="CylinderMesh" id="CylinderMesh_base"]
-top_radius = 0.052
-bottom_radius = 0.055
-height = 0.075
-radial_segments = 24
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_base"]
+radius = 0.055
+height = 0.11
+radial_segments = 32
+rings = 12
 
 [sub_resource type="CapsuleMesh" id="CapsuleMesh_body"]
 radius = 0.049
@@ -56,8 +56,8 @@ continuous_cd = true
 can_sleep = true
 
 [node name="CollisionBase" type="CollisionShape3D" parent="."]
-position = Vector3(0, 0.0375, 0)
-shape = SubResource("CylinderShape3D_base")
+position = Vector3(0, 0.055, 0)
+shape = SubResource("CapsuleShape3D_base")
 
 [node name="CollisionBody" type="CollisionShape3D" parent="."]
 position = Vector3(0, 0.125, 0)
@@ -72,8 +72,8 @@ position = Vector3(0, 0.34, 0)
 shape = SubResource("SphereShape3D_head")
 
 [node name="VisualBase" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.0375, 0)
-mesh = SubResource("CylinderMesh_base")
+position = Vector3(0, 0.055, 0)
+mesh = SubResource("CapsuleMesh_base")
 surface_material_override/0 = SubResource("StandardMaterial3D_pin")
 
 [node name="VisualBody" type="MeshInstance3D" parent="."]
