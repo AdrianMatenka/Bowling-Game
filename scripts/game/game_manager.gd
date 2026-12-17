@@ -1,4 +1,3 @@
-
 extends Node
 
 enum GameState {
@@ -12,6 +11,9 @@ enum GameState {
 @export var linear_velocity_threshold: float = 0.12
 @export var angular_velocity_threshold: float = 0.25
 @export var settle_time: float = 1.5
+
+@export_group("Controller")
+@export var dpad_movement_step: float = 0.025
 
 @onready var ball = $"../BowlingBall"
 @onready var pin_formation = $"../PinFormation"
@@ -274,12 +276,11 @@ func _on_position_adjusted(direction: int):
     if ball.has_launched:
         return
 
-    var movement_step = 0.05
     var min_x = -0.45
     var max_x = 0.45
 
     ball.position.x = clampf(
-        ball.position.x + direction * movement_step,
+        ball.position.x + direction * dpad_movement_step,
         min_x,
         max_x
     )
