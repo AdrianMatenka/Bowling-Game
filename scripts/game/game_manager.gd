@@ -1,4 +1,3 @@
-
 extends Node
 
 enum GameState {
@@ -12,6 +11,9 @@ enum GameState {
 @export var linear_velocity_threshold: float = 0.12
 @export var angular_velocity_threshold: float = 0.25
 @export var settle_time: float = 1.5
+
+@export_group("Controller")
+@export var dpad_movement_step: float = 0.025
 
 @onready var ball = $"../BowlingBall"
 @onready var pin_formation = $"../PinFormation"
@@ -39,6 +41,11 @@ func _ready():
     bowling_controller.throw_requested.connect(
         _on_throw_requested
     )
+
+    ball.manual_reset_requested.connect(
+        _on_manual_ball_reset_requested
+    )
+
     print("============================")
     print("BOWLING GAME STARTED")
     print("Frame: ", frame_number, " / 10")
@@ -267,6 +274,7 @@ func finish_game():
     print("FINAL SCORE: ", score.calculate_score())
     print("================================")
 
+
 func _on_position_adjusted(direction: int):
     if game_state != GameState.READY:
         return
@@ -274,12 +282,11 @@ func _on_position_adjusted(direction: int):
     if ball.has_launched:
         return
 
-    var movement_step = 0.05
     var min_x = -0.45
     var max_x = 0.45
 
     ball.position.x = clampf(
-        ball.position.x + direction * movement_step,
+        ball.position.x + direction * dpad_movement_step,
         min_x,
         max_x
     )
@@ -289,11 +296,20 @@ func _on_position_adjusted(direction: int):
 
 func _on_throw_requested(strength: float):
     if game_state != GameState.READY:
+        print("Throw ignored: game is not ready.")
         return
 
     if ball.has_launched:
+        print("Throw ignored: ball is already launched.")
         return
 
     print("Phone throw strength: ", strength)
 
     ball.launch(strength)
+
+
+func _on_manual_ball_reset_requested():
+    if game_state == GameState.ROLLING:
+        game_state = GameState.READY
+        stopped_time = 0.0
+        print("Throw cancelled. Ball reset. Ready for another throw.")

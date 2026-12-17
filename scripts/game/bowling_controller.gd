@@ -1,4 +1,3 @@
-
 extends Node
 
 signal controller_connected
@@ -8,7 +7,7 @@ signal controller_data_updated(data: Dictionary)
 signal throw_requested(strength: float)
 signal position_adjusted(direction: int)
 
-const PHONE_IP = "192.168.1.101"
+const PHONE_IP = "192.168.1.100"
 
 # Wartości odczytane w pionowej pozycji telefonu.
 # Są tymczasowe i będą później kalibrowane.
@@ -25,6 +24,11 @@ const NEUTRAL_GYRO_YAW = 0.6862
 # Minimalna siła dopuszczająca wykonanie rzutu.
 @export_range(0.0, 1.0) var minimum_throw_strength: float = 0.15
 
+# D-Pad: pojedynczy ruch po naciśnięciu, potem powtarzanie przy trzymaniu.
+@export var dpad_release_debounce: float = 0.12
+@export var dpad_initial_repeat_delay: float = 0.25
+@export var dpad_repeat_interval: float = 0.08
+
 var dsu_controller: DSUController
 
 var socket_initialized: bool = false
@@ -35,14 +39,18 @@ var latest_data: Dictionary = {}
 var button_b_previous: bool = false
 var left_previous: bool = false
 var right_previous: bool = false
+var left_release_time: float = 0.0
+var right_release_time: float = 0.0
+var left_hold_time: float = 0.0
+var right_hold_time: float = 0.0
+var left_repeat_time: float = 0.0
+var right_repeat_time: float = 0.0
 
 var swing_armed: bool = false
 var swing_peak: float = 0.0
 
 
 func _ready():
-	print("!!! NEW BOWLING CONTROLLER SCRIPT !!!")
-
 	print("Initializing DSU Controller...")
 
 	dsu_controller = DSUController.new()
@@ -54,17 +62,14 @@ func _ready():
 		print("ERROR: DSU initialization failed")
 
 
-func _process(_delta):
+func _process(delta):
 	if not socket_initialized:
 		return
 
 	dsu_controller.update_data()
-
 	latest_data = dsu_controller.get_data()
 
-	var connection_status = bool(
-		latest_data.get("connected", false)
-	)
+	var connection_status = bool(latest_data.get("connected", false))
 
 	if connection_status != connected:
 		connected = connection_status
@@ -76,31 +81,65 @@ func _process(_delta):
 			print("DSU DISCONNECTED!")
 			controller_disconnected.emit()
 			reset_swing_state()
+			reset_dpad_state()
 
 	if not connected:
 		return
 
 	controller_data_updated.emit(latest_data)
-
-	print("PROCESSING NEW CONTROLLER INPUT")
-	process_dpad()
+	process_dpad(delta)
 	process_swing()
 
 
-func process_dpad():
+func process_dpad(delta: float):
 	var left_pressed = bool(latest_data.get("dpad_left", false))
 	var right_pressed = bool(latest_data.get("dpad_right", false))
 
-	if left_pressed and not left_previous:
-		position_adjusted.emit(-1)
-		print("D-PAD LEFT")
+	if left_pressed:
+		left_release_time = 0.0
+		if not left_previous:
+			position_adjusted.emit(-1)
+			print("D-PAD LEFT")
+			left_hold_time = 0.0
+			left_repeat_time = 0.0
+		else:
+			left_hold_time += delta
+			if left_hold_time >= dpad_initial_repeat_delay:
+				left_repeat_time += delta
+				while left_repeat_time >= dpad_repeat_interval:
+					left_repeat_time -= dpad_repeat_interval
+					position_adjusted.emit(-1)
+		left_previous = true
+	elif left_previous:
+		left_release_time += delta
+		if left_release_time >= dpad_release_debounce:
+			left_previous = false
+			left_release_time = 0.0
+			left_hold_time = 0.0
+			left_repeat_time = 0.0
 
-	if right_pressed and not right_previous:
-		position_adjusted.emit(1)
-		print("D-PAD RIGHT")
-
-	left_previous = left_pressed
-	right_previous = right_pressed
+	if right_pressed:
+		right_release_time = 0.0
+		if not right_previous:
+			position_adjusted.emit(1)
+			print("D-PAD RIGHT")
+			right_hold_time = 0.0
+			right_repeat_time = 0.0
+		else:
+			right_hold_time += delta
+			if right_hold_time >= dpad_initial_repeat_delay:
+				right_repeat_time += delta
+				while right_repeat_time >= dpad_repeat_interval:
+					right_repeat_time -= dpad_repeat_interval
+					position_adjusted.emit(1)
+		right_previous = true
+	elif right_previous:
+		right_release_time += delta
+		if right_release_time >= dpad_release_debounce:
+			right_previous = false
+			right_release_time = 0.0
+			right_hold_time = 0.0
+			right_repeat_time = 0.0
 
 
 func process_swing():
@@ -110,40 +149,38 @@ func process_swing():
 	if button_b and not button_b_previous:
 		swing_armed = false
 		swing_peak = 0.0
-
 		print("B PRESSED - THROW PREPARATION")
 
 	if button_b:
-		var gyro_roll = float(
-			latest_data.get("gyro_roll", 0.0)
-		)
-
-		var swing_value = abs(
-			gyro_roll - NEUTRAL_GYRO_ROLL
-		)
-
-		swing_peak = max(swing_peak, swing_value)
+		# Żyroskop mierzy prędkość kątową. Na tym etapie używamy
+		# odchylenia osi roll od wartości neutralnej telefonu.
+		var gyro_roll = float(latest_data.get("gyro_roll", 0.0))
+		var swing_value = abs(gyro_roll - NEUTRAL_GYRO_ROLL)
+		swing_peak = maxf(swing_peak, swing_value)
 
 		if not swing_armed and swing_peak >= swing_threshold:
 			swing_armed = true
-			print("SWING DETECTED!")
+			print("SWING DETECTED! Peak: ", swing_peak)
 
 	# Puszczenie B wykonuje rzut tylko po wykryciu zamachu.
 	if not button_b and button_b_previous:
 		if swing_armed:
-			var strength = clamp(
-				(swing_peak - swing_threshold) /
-				(maximum_swing_value - swing_threshold),
+			var strength_range = maxf(
+				maximum_swing_value - swing_threshold,
+				0.001
+			)
+			var strength = clampf(
+				(swing_peak - swing_threshold) / strength_range,
 				minimum_throw_strength,
 				1.0
 			)
 
 			print("THROW RELEASED")
+			print("Swing peak: ", swing_peak)
 			print("Swing strength: ", strength)
-
 			throw_requested.emit(strength)
 		else:
-			print("B RELEASED - NO VALID SWING")
+			print("B RELEASED - NO VALID SWING. Peak: ", swing_peak)
 
 		reset_swing_state()
 
@@ -154,6 +191,17 @@ func reset_swing_state():
 	swing_armed = false
 	swing_peak = 0.0
 	button_b_previous = false
+
+
+func reset_dpad_state():
+	left_previous = false
+	right_previous = false
+	left_release_time = 0.0
+	right_release_time = 0.0
+	left_hold_time = 0.0
+	right_hold_time = 0.0
+	left_repeat_time = 0.0
+	right_repeat_time = 0.0
 
 
 func get_controller_data() -> Dictionary:
@@ -169,6 +217,7 @@ func disconnect_from_phone():
 	latest_data.clear()
 
 	reset_swing_state()
+	reset_dpad_state()
 
 	controller_disconnected.emit()
 	print("DSU disconnected")
