@@ -5,9 +5,11 @@ signal manual_reset_requested
 @export_group("Movement")
 @export var steering_force: float = 18.0
 @export var launch_impulse: float = 70.0
+@export var hook_lateral_acceleration: float = 0.6
 
 var spawn_position: Vector3
 var has_launched: bool = false
+var hook_amount: float = 0.0
 
 
 func _ready():
@@ -32,7 +34,11 @@ func handle_movement():
         direction += 1.0
 
     if has_launched:
-        apply_central_force(Vector3(direction * steering_force, 0.0, 0.0))
+        var forward_speed = maxf(-linear_velocity.z, 0.0)
+        var speed_factor = clampf(forward_speed / 8.0, 0.0, 1.0)
+        # Apply lateral acceleration only. Keep the forward launch impulse independent.
+        var hook_force_x = hook_amount * hook_lateral_acceleration * mass * speed_factor
+        apply_central_force(Vector3(direction * steering_force + hook_force_x, 0.0, 0.0))
     else:
         global_position.x += direction * 3.0 * get_physics_process_delta_time()
 
@@ -46,8 +52,9 @@ func handle_actions():
         manual_reset_requested.emit()
 
 
-func launch(strength: float = 1.0):
+func launch(strength: float = 1.0, hook: float = 0.0):
     has_launched = true
+    hook_amount = clampf(hook, -1.0, 1.0)
     freeze = false
 
     var final_impulse = launch_impulse * strength
@@ -56,7 +63,7 @@ func launch(strength: float = 1.0):
         Vector3(0.0, 0.0, -final_impulse)
     )
 
-    print("Ball launched! Impulse: ", final_impulse)
+    print("Ball launched! Impulse: ", final_impulse, " | Hook: ", hook_amount)
 
 
 func reset_ball():
@@ -71,3 +78,4 @@ func reset_ball():
     global_rotation = Vector3.ZERO
 
     has_launched = false
+    hook_amount = 0.0
