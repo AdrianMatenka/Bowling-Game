@@ -1,7 +1,7 @@
 
 extends Node
 
-const PHONE_IP = "192.168.1.102"
+const PHONE_IP = "192.168.1.100"
 
 var dsu: DSUController
 

@@ -4,7 +4,7 @@ signal manual_reset_requested
 
 @export_group("Movement")
 @export var steering_force: float = 18.0
-@export var launch_impulse: float = 35.0
+@export var launch_impulse: float = 70.0
 
 var spawn_position: Vector3
 var has_launched: bool = false
