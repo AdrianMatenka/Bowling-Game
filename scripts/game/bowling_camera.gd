@@ -14,12 +14,14 @@ extends Camera3D
 @export_range(0.1, 5.0, 0.1) var zoom_out_duration: float = 0.8
 
 var _ball: Node3D
+var _camera_z_position: float
 var _shot_camera_active: bool = false
 var _camera_tween: Tween
 
 
 func _ready() -> void:
     _ball = get_node("../BowlingBall") as Node3D
+    _camera_z_position = _ball.global_position.z + camera_distance_behind_ball
 
     _update_lateral_position()
     fov = starting_fov
@@ -51,7 +53,7 @@ func _update_lateral_position() -> void:
     global_position = Vector3(
         ball_x + camera_lateral_offset,
         camera_height,
-        _ball.global_position.z + camera_distance_behind_ball
+        _camera_z_position
     )
     look_at(
         Vector3(ball_x, focus_height, focus_point_z),
