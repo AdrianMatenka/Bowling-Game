@@ -207,7 +207,7 @@ def make_pinsetter_recess(x, lane_number, frame_mat, dark_mat, glow_mat):
 
     # Deep dark cavity and recessed rear surface.
     cube("Pinsetter_Recess_Back_%02d" % lane_number, (x, rear_y, height * 0.5), (width, 0.10, height), dark_mat, 0.025)
-    cube("Pinsetter_Recess_Shadow_%02d" % lane_number, (x, front_y + 0.34, 1.10), (width - 0.20, 0.08, 1.85), dark_mat, 0.018)
+    cube("Pinsetter_Recess_Shadow_%02d" % lane_number, (x, front_y - 0.38, 1.10), (width - 0.20, 0.08, 1.85), dark_mat, 0.018)
 
     # Side jambs and top lintel define the opening; there is deliberately no full-height front wall.
     for side in (-1, 1):
@@ -225,8 +225,8 @@ def make_pinsetter_recess(x, lane_number, frame_mat, dark_mat, glow_mat):
     for z in (0.52, 0.78):
         cylinder_between(
             "Pinsetter_Internal_Roller",
-            (x - 0.48, rear_y + 0.24, z),
-            (x + 0.48, rear_y + 0.24, z),
+            (x - 0.48, front_y - 0.18, z),
+            (x + 0.48, front_y - 0.18, z),
             0.045,
             frame_mat,
         )
@@ -239,7 +239,7 @@ def make_pinsetter_recess(x, lane_number, frame_mat, dark_mat, glow_mat):
     make_wall_text(
         "%02d" % lane_number,
         (x, visible_face_y + 0.022, 2.16),
-        (1, 0, 0),
+        (-1, 0, 0),
         (0, 1, 0),
         0.095,
         glow_mat,
@@ -410,7 +410,7 @@ def main():
 
     # Long continuous accent lines visually tie the wall posters together.
     for side in (-1, 1):
-        wall_x = side * 6.015
+        wall_x = side * 6.055
         cube("Sidewall_Lower_LED_Trim", (wall_x, 0.0, 0.82), (0.035, 26.8, 0.035), cyan, 0.012)
         cube("Sidewall_Upper_LED_Trim", (wall_x, 0.0, 4.55), (0.035, 26.8, 0.035), pink, 0.012)
         cube("Sidewall_Dark_Wainscot", (side * 6.02, 0.0, 0.48), (0.055, 27.1, 0.72), dark, 0.018)
