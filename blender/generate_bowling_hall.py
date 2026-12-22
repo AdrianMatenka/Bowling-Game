@@ -141,12 +141,15 @@ def add_wood_grain(mat, tones, roughness_range=(0.22, 0.31)):
 
     ramp = nodes.new("ShaderNodeValToRGB")
     ramp.location = (-220, 180)
-    ramp.color_ramp.elements[0].position = 0.12
-    ramp.color_ramp.elements[0].color = (*tones[0], 1.0)
-    mid = ramp.color_ramp.elements.new(0.48)
-    mid.color = (*tones[1], 1.0)
-    ramp.color_ramp.elements[1].position = 0.88
-    ramp.color_ramp.elements[1].color = (*tones[2], 1.0)
+    first_stop = ramp.color_ramp.elements[0]
+    last_stop = ramp.color_ramp.elements[1]
+    mid_stop = ramp.color_ramp.elements.new(0.48)
+    first_stop.position = 0.12
+    first_stop.color = (*tones[0], 1.0)
+    mid_stop.position = 0.48
+    mid_stop.color = (*tones[1], 1.0)
+    last_stop.position = 0.88
+    last_stop.color = (*tones[2], 1.0)
     ramp.color_ramp.interpolation = "EASE"
     links.new(wave.outputs["Fac"], ramp.inputs["Fac"])
     links.new(ramp.outputs["Color"], shader.inputs["Base Color"])
