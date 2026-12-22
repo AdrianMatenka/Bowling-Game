@@ -10,7 +10,6 @@
 [ext_resource type="PackedScene" uid="uid://dc64l8bb08baf" path="res://assets/models/bowling_hall.glb" id="9_hall"]
 [ext_resource type="Script" uid="uid://by5op4morshvk" path="res://scripts/game/bowling_camera.gd" id="10_camera"]
 [ext_resource type="Script" path="res://scripts/game/aim_indicator.gd" id="11_aim"]
-[ext_resource type="Script" path="res://scripts/environment/bowling_hall_decorator.gd" id="12_decorator"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_ig7tw"]
 size = Vector3(20, 0.5, 28)
@@ -34,10 +33,6 @@ light_energy = 2.0
 
 [node name="BowlingHall" parent="." unique_id=1709690657 instance=ExtResource("9_hall")]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, -0.209)
-
-[node name="BowlingHallDecorator" type="Node3D" parent="."]
-position = Vector3(0, -0.209, 0)
-script = ExtResource("12_decorator")
 
 [node name="Ground" type="StaticBody3D" parent="." unique_id=1331820871]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 5)
