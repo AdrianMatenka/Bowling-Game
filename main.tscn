@@ -48,7 +48,7 @@ linear_damp = 0.02
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -10.9)
 
 [node name="PinFormation" parent="." unique_id=1526911996 instance=ExtResource("4_1bvp3")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -8.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -7.7)
 script = ExtResource("5_lquwl")
 
 [node name="GameManager" type="Node" parent="." unique_id=2146416034]
