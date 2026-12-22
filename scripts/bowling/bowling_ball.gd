@@ -11,20 +11,55 @@ var spawn_position: Vector3
 var has_launched: bool = false
 var hook_amount: float = 0.0
 var aim_angle_radians: float = 0.0
+var dpad_movement_axis: float = 0.0
+
+@export var keyboard_movement_speed: float = 3.0
+@export var dpad_movement_speed: float = 0.65
 
 
 func _ready() -> void:
     # Remember the raised starting position. Reset returns the ball here.
     spawn_position = global_position
     freeze = true
+    process_priority = 1
+
+
+func _process(delta: float) -> void:
+    if not has_launched:
+        handle_pre_launch_movement(delta)
 
 
 func _physics_process(delta: float) -> void:
-    handle_movement(delta)
+    if has_launched:
+        handle_in_flight_movement()
     handle_actions()
 
 
-func handle_movement(delta: float) -> void:
+func handle_pre_launch_movement(delta: float) -> void:
+    var keyboard_direction := 0.0
+
+    if Input.is_action_pressed("move_left"):
+        keyboard_direction -= 1.0
+
+    if Input.is_action_pressed("move_right"):
+        keyboard_direction += 1.0
+
+    var movement_speed := (
+        keyboard_direction * keyboard_movement_speed
+        + dpad_movement_axis * dpad_movement_speed
+    )
+
+    if is_zero_approx(movement_speed):
+        return
+
+    global_position.x = clampf(
+        global_position.x + movement_speed * delta,
+        -0.45,
+        0.45
+    )
+
+
+func handle_in_flight_movement() -> void:
     var direction := 0.0
 
     if Input.is_action_pressed("move_left"):
@@ -33,18 +68,10 @@ func handle_movement(delta: float) -> void:
     if Input.is_action_pressed("move_right"):
         direction += 1.0
 
-    if has_launched:
-        var forward_speed := maxf(-linear_velocity.z, 0.0)
-        var speed_factor := clampf(forward_speed / 8.0, 0.0, 1.0)
-        var hook_force_x := hook_amount * hook_lateral_acceleration * mass * speed_factor
-        apply_central_force(Vector3(direction * steering_force + hook_force_x, 0.0, 0.0))
-    else:
-        # Keyboard and D-pad both move the actual ball on the lane.
-        global_position.x = clampf(
-            global_position.x + direction * 3.0 * delta,
-            -0.45,
-            0.45
-        )
+    var forward_speed := maxf(-linear_velocity.z, 0.0)
+    var speed_factor := clampf(forward_speed / 8.0, 0.0, 1.0)
+    var hook_force_x := hook_amount * hook_lateral_acceleration * mass * speed_factor
+    apply_central_force(Vector3(direction * steering_force + hook_force_x, 0.0, 0.0))
 
 
 func handle_actions() -> void:
@@ -61,6 +88,7 @@ func launch(strength: float = 1.0, hook: float = 0.0) -> void:
         return
 
     has_launched = true
+    dpad_movement_axis = 0.0
     hook_amount = clampf(hook, -1.0, 1.0)
     freeze = false
     sleeping = false
@@ -98,3 +126,4 @@ func reset_ball() -> void:
 
     has_launched = false
     hook_amount = 0.0
+    dpad_movement_axis = 0.0

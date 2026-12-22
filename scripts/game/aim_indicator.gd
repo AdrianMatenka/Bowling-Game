@@ -1,7 +1,7 @@
 extends Node3D
 
 @export_group("Trajectory")
-@export var trajectory_length: float = 17.5
+@export var trajectory_length: float = 5.8
 @export var dash_length: float = 0.22
 @export var dash_gap: float = 0.16
 @export var indicator_height: float = 0.226
@@ -21,6 +21,7 @@ var _arrow_wings: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
+    process_priority = 3
     _ball = get_node("../BowlingBall") as Node3D
     _create_visuals()
     visible = false

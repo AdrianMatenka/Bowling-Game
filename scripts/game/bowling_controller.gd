@@ -5,7 +5,7 @@ signal controller_disconnected
 signal controller_data_updated(data: Dictionary)
 
 signal throw_requested(strength: float, hook: float)
-signal position_adjusted(direction: int)
+signal position_axis_changed(axis: float)
 signal aim_mode_changed(enabled: bool)
 signal aim_adjusted(direction: int)
 
@@ -46,6 +46,8 @@ var latest_data: Dictionary = {}
 var button_a_previous: bool = false
 var button_b_previous: bool = false
 var aim_mode_active: bool = false
+var position_axis: float = 0.0
+var position_release_time: float = 0.0
 
 var left_previous: bool = false
 var right_previous: bool = false
@@ -119,6 +121,10 @@ func set_aim_mode(enabled: bool):
 		return
 
 	aim_mode_active = enabled
+	if aim_mode_active:
+		set_position_axis(0.0)
+
+	reset_dpad_repeat_state()
 	aim_mode_changed.emit(aim_mode_active)
 
 	if aim_mode_active:
@@ -127,22 +133,48 @@ func set_aim_mode(enabled: bool):
 		print("AIM MODE OFF")
 
 
-func emit_dpad_adjustment(direction: int):
-	if aim_mode_active:
-		aim_adjusted.emit(direction)
-	else:
-		position_adjusted.emit(direction)
+func set_position_axis(axis: float):
+	if is_equal_approx(position_axis, axis):
+		return
+
+	position_axis = axis
+	position_axis_changed.emit(position_axis)
 
 
 func process_dpad(delta: float):
 	var left_pressed = bool(latest_data.get("dpad_left", false))
 	var right_pressed = bool(latest_data.get("dpad_right", false))
 
+	# In normal mode, report the held direction as an axis.
+	# Movement is applied continuously by the ball while it is frozen.
+	if not aim_mode_active:
+		var requested_axis = 0.0
+		if left_pressed != right_pressed:
+			requested_axis = -1.0 if left_pressed else 1.0
+
+		if requested_axis != 0.0:
+			position_release_time = 0.0
+			set_position_axis(requested_axis)
+		elif not is_zero_approx(position_axis):
+			position_release_time += delta
+			if position_release_time >= dpad_release_debounce:
+				set_position_axis(0.0)
+				position_release_time = 0.0
+		else:
+			position_release_time = 0.0
+
+		reset_dpad_repeat_state()
+		return
+
+	# Never let D-pad positioning leak into aiming mode.
+	set_position_axis(0.0)
+	position_release_time = 0.0
+
 	if left_pressed:
 		left_release_time = 0.0
 		if not left_previous:
-			emit_dpad_adjustment(-1)
-			print("D-PAD LEFT")
+			aim_adjusted.emit(-1)
+			print("D-PAD LEFT - AIM")
 			left_hold_time = 0.0
 			left_repeat_time = 0.0
 		else:
@@ -151,7 +183,7 @@ func process_dpad(delta: float):
 				left_repeat_time += delta
 				while left_repeat_time >= dpad_repeat_interval:
 					left_repeat_time -= dpad_repeat_interval
-					emit_dpad_adjustment(-1)
+					aim_adjusted.emit(-1)
 		left_previous = true
 	elif left_previous:
 		left_release_time += delta
@@ -164,8 +196,8 @@ func process_dpad(delta: float):
 	if right_pressed:
 		right_release_time = 0.0
 		if not right_previous:
-			emit_dpad_adjustment(1)
-			print("D-PAD RIGHT")
+			aim_adjusted.emit(1)
+			print("D-PAD RIGHT - AIM")
 			right_hold_time = 0.0
 			right_repeat_time = 0.0
 		else:
@@ -174,7 +206,7 @@ func process_dpad(delta: float):
 				right_repeat_time += delta
 				while right_repeat_time >= dpad_repeat_interval:
 					right_repeat_time -= dpad_repeat_interval
-					emit_dpad_adjustment(1)
+					aim_adjusted.emit(1)
 		right_previous = true
 	elif right_previous:
 		right_release_time += delta
@@ -183,6 +215,17 @@ func process_dpad(delta: float):
 			right_release_time = 0.0
 			right_hold_time = 0.0
 			right_repeat_time = 0.0
+
+
+func reset_dpad_repeat_state():
+	left_previous = false
+	right_previous = false
+	left_release_time = 0.0
+	right_release_time = 0.0
+	left_hold_time = 0.0
+	right_hold_time = 0.0
+	left_repeat_time = 0.0
+	right_repeat_time = 0.0
 
 
 func process_swing():
@@ -273,14 +316,9 @@ func reset_swing_state():
 
 func reset_dpad_state():
 	button_a_previous = false
-	left_previous = false
-	right_previous = false
-	left_release_time = 0.0
-	right_release_time = 0.0
-	left_hold_time = 0.0
-	right_hold_time = 0.0
-	left_repeat_time = 0.0
-	right_repeat_time = 0.0
+	set_position_axis(0.0)
+	position_release_time = 0.0
+	reset_dpad_repeat_state()
 
 
 func get_controller_data() -> Dictionary:

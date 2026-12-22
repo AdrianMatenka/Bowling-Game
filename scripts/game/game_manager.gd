@@ -13,7 +13,6 @@ enum GameState {
 @export_range(0.0, 1.0, 0.01) var pin_deck_detection_offset: float = 0.2
 
 @export_group("Controller")
-@export var dpad_movement_step: float = 0.05
 @export var aim_angle_step_degrees: float = 0.1
 @export var maximum_aim_angle_degrees: float = 3.0
 @export var lane_half_width_for_aim: float = 0.49
@@ -42,8 +41,8 @@ var tenth_second_roll: int = 0
 
 
 func _ready():
-    bowling_controller.position_adjusted.connect(
-        _on_position_adjusted
+    bowling_controller.position_axis_changed.connect(
+        _on_position_axis_changed
     )
 
     bowling_controller.aim_mode_changed.connect(
@@ -90,6 +89,7 @@ func _physics_process(delta):
 
 func check_for_launch():
     if ball.has_launched:
+        ball.dpad_movement_axis = 0.0
         bowling_controller.set_aim_mode(false)
         aim_indicator.set_aiming(false)
 
@@ -310,23 +310,12 @@ func finish_game():
     print("================================")
 
 
-func _on_position_adjusted(direction: int):
-    if game_state != GameState.READY:
+func _on_position_axis_changed(axis: float):
+    if game_state != GameState.READY or ball.has_launched:
+        ball.dpad_movement_axis = 0.0
         return
 
-    if ball.has_launched:
-        return
-
-    var min_x = -0.45
-    var max_x = 0.45
-
-    ball.position.x = clampf(
-        ball.position.x + direction * dpad_movement_step,
-        min_x,
-        max_x
-    )
-
-    print("Ball position X: ", ball.position.x)
+    ball.dpad_movement_axis = axis
 
 
 func _on_aim_mode_changed(enabled: bool):
@@ -381,6 +370,7 @@ func _on_throw_requested(strength: float, hook: float):
         return
 
     bowling_controller.set_aim_mode(false)
+    ball.dpad_movement_axis = 0.0
 
     print("Phone throw strength: ", strength)
     print("Phone hook amount: ", hook)
@@ -392,6 +382,7 @@ func _on_throw_requested(strength: float, hook: float):
 func _on_manual_ball_reset_requested():
     bowling_controller.set_aim_mode(false)
     aim_indicator.set_aiming(false)
+    ball.dpad_movement_axis = 0.0
 
     if game_state == GameState.ROLLING:
         game_state = GameState.READY

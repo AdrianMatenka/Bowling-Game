@@ -22,6 +22,7 @@ var _camera_tween: Tween
 
 
 func _ready() -> void:
+    process_priority = 2
     _ball = get_node("../BowlingBall") as Node3D
     _pin_formation = get_node("../PinFormation") as Node3D
     _camera_z_position = _ball.global_position.z + camera_distance_behind_ball
