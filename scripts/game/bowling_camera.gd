@@ -1,7 +1,7 @@
 extends Camera3D
 
 @export_group("Camera Position")
-@export var camera_lateral_offset: float = -0.4
+@export var camera_lateral_offset: float = -0.08
 @export var camera_height: float = 1.8
 @export var camera_distance_behind_ball: float = 0.9
 @export var focus_height: float = 0.35
