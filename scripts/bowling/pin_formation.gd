@@ -38,7 +38,7 @@ func create_formation():
             var pin = PIN_SCENE.instantiate()
 
             var x_position = (column - row / 2.0) * pin_spacing
-            var z_position = -row * pin_spacing
+            var z_position = row * pin_spacing
 
             pin.position = Vector3(x_position, 0.21, z_position)
 
