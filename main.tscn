@@ -43,7 +43,7 @@ mesh = SubResource("BoxMesh_ig7tw")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.11, 0)
 
 [node name="BowlingBall" parent="." unique_id=88402058 instance=ExtResource("3_h2yge")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.32, 10.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0, 10.5)
 linear_damp = 0.02
 
 [node name="BallPit" parent="." unique_id=726238098 instance=ExtResource("8_pit")]
