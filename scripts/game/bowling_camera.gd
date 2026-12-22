@@ -51,8 +51,10 @@ func _process(_delta: float) -> void:
             # fixed starting position of the front-most pin.
             look_at(_first_pin_aim_point, Vector3.UP)
             _animate_fov(zoom_fov, zoom_in_duration)
+        else:
+            global_position.x = _shot_camera_locked_x
 
-        # Do not update camera position or aim while the ball is in motion.
+        # Do not follow the ball or change the camera aim while it is in motion.
         return
 
     if _shot_camera_active:
