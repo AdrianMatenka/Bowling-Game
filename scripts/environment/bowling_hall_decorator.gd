@@ -311,14 +311,14 @@ func _build_room_accents() -> void:
         _box(
             self,
             "CeilingCove_%s" % str(side),
-            Vector3(side * 5.72, 4.86, 0.0),
+            Vector3(side * 5.72, 4.93, 0.0),
             Vector3(0.055, 0.045, 24.0),
             _mat_violet
         )
         _box(
             self,
             "WallBaseTrim_%s" % str(side),
-            Vector3(side * 6.08, 0.34, 0.0),
+            Vector3(side * 6.08, 0.08, 0.0),
             Vector3(0.08, 0.16, 27.5),
             _mat_steel
         )
@@ -340,7 +340,7 @@ func _build_room_accents() -> void:
             _box(
                 self,
                 "ApproachMarker_%s_%s" % [str(side), str(z_position)],
-                Vector3(side * 5.35, 0.16, z_position),
+                Vector3(side * 5.35, 0.015, z_position),
                 Vector3(0.045, 0.035, 0.82),
                 _mat_warm
             )
