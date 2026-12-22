@@ -156,24 +156,94 @@ def make_pin(name, loc, white, red):
     return obj
 
 def make_ball_rack(x, y, metal, dark, ball_mats):
-    # Compact return stand: two rails, four legs and three decorative balls.
-    # A compact, open ball-return rack. Balls rest on two padded rails at visible height.
-    rail_z = 0.43
-    for xx in (x - 0.24, x + 0.24):
-        cylinder_between("BallRack_Rail", (xx, y - 0.68, rail_z), (xx, y + 0.68, rail_z), 0.045, dark)
-    for xx in (x - 0.24, x + 0.24):
+    """Build a grounded, three-ball return stand with actual support under each ball."""
+    base_z = 0.14
+    rail_z = 0.315
+    rail_x = 0.078
+    ball_radius = 0.112
+
+    # Weighted base and four metal legs.
+    cube("BallRack_Base", (x, y, base_z), (0.78, 1.56, 0.16), dark, 0.055)
+    for xx in (x - 0.245, x + 0.245):
         for yy in (y - 0.58, y + 0.58):
-            cylinder_between("BallRack_Leg", (xx, yy, 0.06), (xx, yy, rail_z), 0.028, metal)
-    cube("BallRack_Foot", (x, y, 0.055), (0.72, 1.52, 0.09), dark, 0.035)
-    for i, mat in enumerate(ball_mats):
+            cylinder_between("BallRack_Leg", (xx, yy, 0.20), (xx, yy, rail_z), 0.032, metal)
+
+    # Two padded longitudinal rails sit directly beneath the bowling balls.
+    for xx in (x - rail_x, x + rail_x):
+        cylinder_between(
+            "BallRack_Padded_Support",
+            (xx, y - 0.69, rail_z),
+            (xx, y + 0.69, rail_z),
+            0.043,
+            metal,
+        )
+    for yy in (y - 0.70, y + 0.70):
+        cylinder_between("BallRack_End_Stop", (x - 0.20, yy, rail_z), (x + 0.20, yy, rail_z), 0.025, metal)
+
+    # Balls now rest on the two rails instead of floating above the stand.
+    hole_mat = material("Ball | finger-hole recess", (0.009, 0.012, 0.019), 0.94)
+    for i, mat in enumerate(ball_mats[:3]):
         yy = y - 0.43 + i * 0.43
-        ball_radius = 0.105 + (i % 2) * 0.012
-        ball_z = rail_z + ball_radius * 0.72
-        sphere("Decorative_BowlingBall_%d" % (i + 1), (x, yy, ball_z), ball_radius, mat)
-        # Small dark finger-hole accents on the side facing the player.
-        hole = material("Temporary dark finger-hole", (0.012, 0.014, 0.022), 0.9)
-        for j, angle in enumerate((0.2, 2.3, 4.4)):
-            sphere("Ball_FingerHole", (x + ball_radius * 0.88, yy + 0.025 * math.cos(angle), ball_z + 0.025 * math.sin(angle)), 0.012, hole, 12, 8)
+        ball_z = rail_z + math.sqrt((ball_radius + 0.043) ** 2 - rail_x ** 2)
+        sphere("BowlingBall_On_Rack_%d" % (i + 1), (x, yy, ball_z), ball_radius, mat)
+        # Three small dark finger-hole details on the side facing the approach.
+        for angle in (0.2, 2.3, 4.4):
+            sphere(
+                "Ball_FingerHole",
+                (x + ball_radius * 0.88, yy + 0.025 * math.cos(angle), ball_z + 0.025 * math.sin(angle)),
+                0.011,
+                hole_mat,
+                12,
+                8,
+            )
+
+
+def make_pinsetter_recess(x, lane_number, frame_mat, dark_mat, glow_mat):
+    """A real-looking recessed pinsetter bay instead of a solid blocking wall."""
+    width = 1.34
+    front_y = -10.18
+    rear_y = -11.05
+    height = 2.35
+
+    # Deep dark cavity and recessed rear surface.
+    cube("Pinsetter_Recess_Back_%02d" % lane_number, (x, rear_y, height * 0.5), (width, 0.10, height), dark_mat, 0.025)
+    cube("Pinsetter_Recess_Shadow_%02d" % lane_number, (x, front_y + 0.34, 1.10), (width - 0.20, 0.08, 1.85), dark_mat, 0.018)
+
+    # Side jambs and top lintel define the opening; there is deliberately no full-height front wall.
+    for side in (-1, 1):
+        cube(
+            "Pinsetter_Recess_Jamb",
+            (x + side * (width * 0.5 - 0.07), front_y, height * 0.5),
+            (0.14, 0.92, height),
+            frame_mat,
+            0.035,
+        )
+    cube("Pinsetter_Recess_Header", (x, front_y, height - 0.07), (width, 0.92, 0.14), frame_mat, 0.035)
+    cube("Pinsetter_Recess_Sill", (x, front_y, 0.10), (width, 0.92, 0.18), frame_mat, 0.025)
+
+    # A few visible mechanical rollers and a service light add depth inside the niche.
+    for z in (0.52, 0.78):
+        cylinder_between(
+            "Pinsetter_Internal_Roller",
+            (x - 0.48, rear_y + 0.24, z),
+            (x + 0.48, rear_y + 0.24, z),
+            0.045,
+            frame_mat,
+        )
+    cube("Pinsetter_Recess_Light", (x, front_y + 0.02, 1.98), (0.68, 0.025, 0.035), glow_mat, 0.008)
+
+    # Compact lane number marker above the opening.
+    marker_mat = material("Pinsetter | lane marker", (0.10, 0.12, 0.15), 0.36, 0.45)
+    cube("Pinsetter_Lane_Number_Plate", (x, front_y - 0.012, 2.16), (0.34, 0.035, 0.15), marker_mat, 0.018)
+    make_wall_text(
+        "%02d" % lane_number,
+        (x, front_y - 0.034, 2.16),
+        (1, 0, 0),
+        (0, 1, 0),
+        0.095,
+        glow_mat,
+        "Pinsetter_Lane_Number",
+    )
 
 def make_monitor(x, y, z, frame, screen, cyan, pink):
     cube("Monitor_Housing", (x, y, z), (0.92, 0.12, 0.58), frame, 0.045)
@@ -283,10 +353,9 @@ def main():
             for a in (-1, 0, 1):
                 tri = cube("Lane_Aiming_Mark", (x + a * 0.18, arrow_y, 0.214), (0.035, 0.18, 0.008), dark, 0.004)
                 tri.rotation_euler[2] = math.radians(35 if a < 0 else (-35 if a > 0 else 0))
-        # Pin deck and rear masking panel.
+        # Pin deck ends in a recessed service bay, not a row of solid vertical blockers.
         cube("Pin_Deck", (x, -9.55, 0.12), (LANE_WIDTH, 1.1, 0.12), dark, 0.015)
-        cube("Pinsetter_Masking", (x, -10.35, 1.25), (1.18, 0.22, 2.5), dark, 0.06)
-        cube("Pinsetter_Light", (x, -10.225, 2.05), (0.78, 0.018, 0.045), cyan, 0.008)
+        make_pinsetter_recess(x, i + 1, metal, dark, cyan)
         # Decorative pins on the six inactive lanes; lane 4 uses live Godot rigid bodies.
         if i != CENTER_LANE:
             for row in range(4):
@@ -337,6 +406,23 @@ def main():
     for y in (-8.0, -1.5, 5.0, 11.0):
         make_wall_art_panel(-6.12, y, 3.15, "left", dark, screen, cyan, pink)
         make_wall_art_panel(6.12, y, 3.15, "right", dark, screen, cyan, pink)
+
+    # Long continuous accent lines visually tie the wall posters together.
+    for side in (-1, 1):
+        wall_x = side * 6.015
+        cube("Sidewall_Lower_LED_Trim", (wall_x, 0.0, 0.82), (0.035, 26.8, 0.035), cyan, 0.012)
+        cube("Sidewall_Upper_LED_Trim", (wall_x, 0.0, 4.55), (0.035, 26.8, 0.035), pink, 0.012)
+        cube("Sidewall_Dark_Wainscot", (side * 6.02, 0.0, 0.48), (0.055, 27.1, 0.72), dark, 0.018)
+        # Narrow warm-metal slats add texture between the framed posters.
+        for slat_y in (-5.0, 1.5, 8.0, 13.0):
+            for offset in (-0.34, -0.17, 0.0, 0.17, 0.34):
+                cube(
+                    "Sidewall_Decorative_Slat",
+                    (side * 6.005, slat_y + offset, 2.85),
+                    (0.055, 0.045, 2.55),
+                    metal,
+                    0.012,
+                )
 
 
     # Recessed ceiling light housings are geometry only; real lighting is added in Godot.
