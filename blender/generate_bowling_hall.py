@@ -157,16 +157,16 @@ def make_pin(name, loc, white, red):
 
 def make_ball_rack(x, y, metal, dark, ball_mats):
     """Build a grounded, three-ball return stand with actual support under each ball."""
-    base_z = 0.14
+    base_z = 0.07
     rail_z = 0.315
     rail_x = 0.078
     ball_radius = 0.112
 
-    # Weighted base and four metal legs.
+    # The broad foot now sits flush on the room floor instead of hovering above it.
     cube("BallRack_Base", (x, y, base_z), (0.78, 1.56, 0.16), dark, 0.055)
     for xx in (x - 0.245, x + 0.245):
         for yy in (y - 0.58, y + 0.58):
-            cylinder_between("BallRack_Leg", (xx, yy, 0.20), (xx, yy, rail_z), 0.032, metal)
+            cylinder_between("BallRack_Leg", (xx, yy, base_z + 0.08), (xx, yy, rail_z), 0.032, metal)
 
     # Two padded longitudinal rails sit directly beneath the bowling balls.
     for xx in (x - rail_x, x + rail_x):
