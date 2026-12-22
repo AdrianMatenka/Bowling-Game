@@ -8,6 +8,8 @@ signal throw_requested(strength: float, hook: float)
 signal position_axis_changed(axis: float)
 signal aim_mode_changed(enabled: bool)
 signal aim_adjusted(direction: int)
+signal zoom_toggle_requested
+signal throw_preparation_started
 
 const PHONE_IP = "192.168.1.100"
 
@@ -44,6 +46,7 @@ var connected: bool = false
 var latest_data: Dictionary = {}
 
 var button_a_previous: bool = false
+var button_one_previous: bool = false
 var button_b_previous: bool = false
 var aim_mode_active: bool = false
 var position_axis: float = 0.0
@@ -103,6 +106,7 @@ func _process(delta):
 
 	controller_data_updated.emit(latest_data)
 	process_aim_button()
+	process_zoom_button()
 	process_dpad(delta)
 	process_swing()
 
@@ -114,6 +118,15 @@ func process_aim_button():
 		set_aim_mode(not aim_mode_active)
 
 	button_a_previous = button_a
+
+
+func process_zoom_button():
+	var button_one = bool(latest_data.get("button_one", false))
+
+	if button_one and not button_one_previous:
+		zoom_toggle_requested.emit()
+
+	button_one_previous = button_one
 
 
 func set_aim_mode(enabled: bool):
@@ -233,6 +246,7 @@ func process_swing():
 
 	# Przytrzymanie B rozpoczyna przygotowanie rzutu.
 	if button_b and not button_b_previous:
+		throw_preparation_started.emit()
 		swing_armed = false
 		swing_peak = 0.0
 		swing_peak_axes = Vector3.ZERO
@@ -316,6 +330,7 @@ func reset_swing_state():
 
 func reset_dpad_state():
 	button_a_previous = false
+	button_one_previous = false
 	set_position_axis(0.0)
 	position_release_time = 0.0
 	reset_dpad_repeat_state()

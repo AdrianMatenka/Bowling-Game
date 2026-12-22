@@ -7,6 +7,8 @@ extends Camera3D
 @export var focus_height: float = 0.35
 @export var focus_point_z: float = -7.7
 @export_range(20.0, 110.0, 1.0) var starting_fov: float = 55.0
+@export_range(10.0, 90.0, 0.1) var manual_zoom_fov: float = 29.2
+@export_range(0.05, 2.0, 0.05) var manual_zoom_duration: float = 0.25
 
 @export_group("Shot Zoom")
 @export_range(10.0, 90.0, 1.0) var zoom_fov: float = 36.0
@@ -17,6 +19,7 @@ var _ball: Node3D
 var _pin_formation: Node3D
 var _camera_z_position: float
 var _shot_camera_active: bool = false
+var _manual_zoom_active: bool = false
 var _locked_camera_x: float
 var _camera_tween: Tween
 
@@ -32,6 +35,30 @@ func _ready() -> void:
     make_current()
 
 
+func toggle_manual_zoom() -> void:
+    if _shot_camera_active:
+        return
+
+    set_manual_zoom(not _manual_zoom_active)
+
+
+func set_manual_zoom(enabled: bool) -> void:
+    if _shot_camera_active:
+        enabled = false
+
+    if _manual_zoom_active == enabled:
+        return
+
+    _manual_zoom_active = enabled
+
+    if not _shot_camera_active:
+        _animate_fov(_get_idle_fov(), manual_zoom_duration)
+
+
+func _get_idle_fov() -> float:
+    return manual_zoom_fov if _manual_zoom_active else starting_fov
+
+
 func _process(_delta: float) -> void:
     if not is_instance_valid(_ball):
         return
@@ -40,12 +67,13 @@ func _process(_delta: float) -> void:
 
     if ball_is_launched and not _shot_camera_active:
         _shot_camera_active = true
+        _manual_zoom_active = false
         _locked_camera_x = _ball.global_position.x + camera_lateral_offset
         _animate_fov(zoom_fov, zoom_in_duration)
 
     elif not ball_is_launched and _shot_camera_active:
         _shot_camera_active = false
-        _animate_fov(starting_fov, zoom_out_duration)
+        _animate_fov(_get_idle_fov(), zoom_out_duration)
 
     if _shot_camera_active:
         global_position.x = _locked_camera_x

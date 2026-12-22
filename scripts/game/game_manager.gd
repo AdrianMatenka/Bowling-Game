@@ -21,6 +21,7 @@ enum GameState {
 @onready var pin_formation = $"../PinFormation"
 @onready var bowling_controller = $"../BowlingController"
 @onready var aim_indicator = $"../AimIndicator"
+@onready var camera = $"../MainCamera"
 
 var game_state: GameState = GameState.READY
 
@@ -51,6 +52,14 @@ func _ready():
 
     bowling_controller.aim_adjusted.connect(
         _on_aim_adjusted
+    )
+
+    bowling_controller.zoom_toggle_requested.connect(
+        _on_zoom_toggle_requested
+    )
+
+    bowling_controller.throw_preparation_started.connect(
+        _on_throw_preparation_started
     )
 
     bowling_controller.throw_requested.connect(
@@ -316,6 +325,14 @@ func _on_position_axis_changed(axis: float):
         return
 
     ball.dpad_movement_axis = axis
+
+
+func _on_zoom_toggle_requested():
+    camera.toggle_manual_zoom()
+
+
+func _on_throw_preparation_started():
+    camera.set_manual_zoom(false)
 
 
 func _on_aim_mode_changed(enabled: bool):
