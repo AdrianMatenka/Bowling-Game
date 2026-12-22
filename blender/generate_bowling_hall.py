@@ -24,9 +24,9 @@ BLEND_PATH = OUT / "bowling_hall.blend"
 GLB_PATH = OUT / "bowling_hall.glb"
 
 LANE_COUNT = 7
-LANE_PITCH = 1.52
+LANE_PITCH = 1.65
 LANE_WIDTH = 1.05
-GUTTER_WIDTH = 0.235
+GUTTER_WIDTH = 0.30
 LANE_LENGTH = 18.0
 APPROACH_LENGTH = 4.5
 ROOM_WIDTH = 12.6
@@ -99,9 +99,9 @@ def make_gutter(name, x_center, y_start, y_end, mat):
     # Open U-channel cross-section extruded along the lane direction.
     half = GUTTER_WIDTH * 0.5
     profile = [
-        (-half, 0.205), (-half * 0.82, 0.145), (-half * 0.48, 0.105),
-        (0.0, 0.090), (half * 0.48, 0.105), (half * 0.82, 0.145),
-        (half, 0.205)
+        (-half, 0.205), (-half * 0.90, 0.145), (-half * 0.80, 0.105),
+        (-half * 0.73, 0.085), (0.0, 0.080), (half * 0.73, 0.085),
+        (half * 0.80, 0.105), (half * 0.90, 0.145), (half, 0.205)
     ]
     verts = []
     for y in (y_start, y_end):
