@@ -91,7 +91,14 @@ func _hide_replaced_imported_meshes(root: Node) -> void:
     ]
 
     for child in root.get_children():
-        if str(child.name) in replaced_names:
+        var child_name := str(child.name)
+        var should_hide := false
+        for base_name in replaced_names:
+            if child_name == base_name or child_name.begins_with(base_name + "."):
+                should_hide = true
+                break
+
+        if should_hide:
             var visual := child as VisualInstance3D
             if visual != null:
                 visual.visible = false
