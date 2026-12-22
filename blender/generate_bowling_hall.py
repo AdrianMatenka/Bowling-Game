@@ -186,6 +186,30 @@ def add_coat(mat, weight=0.28, roughness=0.18):
     set_shader_value(shader, ("Coat Roughness", "Clearcoat Roughness"), roughness)
 
 
+def detach_procedural_links_for_gltf():
+    """Temporarily expose Principled fallback values for glTF's limited material model."""
+    detached = []
+    for mat in bpy.data.materials:
+        if not mat.use_nodes:
+            continue
+        shader = get_principled(mat)
+        if shader is None:
+            continue
+        for input_name in ("Base Color", "Roughness", "Normal"):
+            socket = shader.inputs.get(input_name)
+            if socket is None:
+                continue
+            for link in list(socket.links):
+                detached.append((link.from_socket, socket))
+                mat.node_tree.links.remove(link)
+    return detached
+
+
+def restore_procedural_links(detached):
+    for source_socket, target_socket in detached:
+        target_socket.id_data.links.new(source_socket, target_socket)
+
+
 def cube(name, loc, scale, mat, bevel=0.0):
     bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
     o = bpy.context.object
@@ -622,6 +646,10 @@ def main():
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.origin_set(type="ORIGIN_GEOMETRY", center="BOUNDS")
     bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
+    # glTF cannot carry Blender procedural Noise/Wave/Bump node graphs.
+    # Save the full procedural setup in .blend, then export its Principled
+    # base-color / roughness / metallic fallback values for Godot.
+    detached_links = detach_procedural_links_for_gltf()
     bpy.ops.export_scene.gltf(
         filepath=str(GLB_PATH),
         export_format="GLB",
@@ -630,6 +658,7 @@ def main():
         export_yup=True,
         export_materials="EXPORT",
     )
+    restore_procedural_links(detached_links)
     print("Created bowling hall:", BLEND_PATH)
     print("Exported Godot environment:", GLB_PATH)
     print("Lanes:", LANE_COUNT, "| playable center lane:", CENTER_LANE + 1)
