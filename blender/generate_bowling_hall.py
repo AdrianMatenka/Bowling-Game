@@ -24,9 +24,9 @@ BLEND_PATH = OUT / "bowling_hall.blend"
 GLB_PATH = OUT / "bowling_hall.glb"
 
 LANE_COUNT = 7
-LANE_PITCH = 1.38
-LANE_WIDTH = 1.08
-GUTTER_WIDTH = 0.13
+LANE_PITCH = 1.52
+LANE_WIDTH = 1.05
+GUTTER_WIDTH = 0.235
 LANE_LENGTH = 18.0
 APPROACH_LENGTH = 4.5
 ROOM_WIDTH = 12.6
@@ -274,7 +274,7 @@ def main():
             for row in range(4):
                 for col in range(row + 1):
                     px = x + (col - row / 2) * 0.28
-                    py = -7.7 - row * 0.28
+                    py = 7.7 + row * 0.28
                     make_pin("Static_Pin_Lane_%02d" % (i + 1), (px, py, 0.215), white, red)
 
         # Low separators run BETWEEN the lanes, alongside the gutters.
