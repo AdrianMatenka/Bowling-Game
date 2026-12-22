@@ -5,7 +5,11 @@ signal controller_disconnected
 signal controller_data_updated(data: Dictionary)
 
 signal throw_requested(strength: float, hook: float)
-signal position_adjusted(direction: int)
+signal position_axis_changed(axis: float)
+signal aim_mode_changed(enabled: bool)
+signal aim_adjusted(direction: int)
+signal zoom_toggle_requested
+signal throw_preparation_started
 
 const PHONE_IP = "192.168.1.100"
 
@@ -41,7 +45,13 @@ var connected: bool = false
 
 var latest_data: Dictionary = {}
 
+var button_a_previous: bool = false
+var button_one_previous: bool = false
 var button_b_previous: bool = false
+var aim_mode_active: bool = false
+var position_axis: float = 0.0
+var position_release_time: float = 0.0
+
 var left_previous: bool = false
 var right_previous: bool = false
 var left_release_time: float = 0.0
@@ -87,6 +97,7 @@ func _process(delta):
 		else:
 			print("DSU DISCONNECTED!")
 			controller_disconnected.emit()
+			set_aim_mode(false)
 			reset_swing_state()
 			reset_dpad_state()
 
@@ -94,19 +105,89 @@ func _process(delta):
 		return
 
 	controller_data_updated.emit(latest_data)
+	process_aim_button()
+	process_zoom_button()
 	process_dpad(delta)
 	process_swing()
+
+
+func process_aim_button():
+	var button_a = bool(latest_data.get("button_a", false))
+
+	if button_a and not button_a_previous:
+		set_aim_mode(not aim_mode_active)
+
+	button_a_previous = button_a
+
+
+func process_zoom_button():
+	var button_one = bool(latest_data.get("button_one", false))
+
+	if button_one and not button_one_previous:
+		zoom_toggle_requested.emit()
+
+	button_one_previous = button_one
+
+
+func set_aim_mode(enabled: bool):
+	if aim_mode_active == enabled:
+		return
+
+	aim_mode_active = enabled
+	if aim_mode_active:
+		set_position_axis(0.0)
+
+	reset_dpad_repeat_state()
+	aim_mode_changed.emit(aim_mode_active)
+
+	if aim_mode_active:
+		print("AIM MODE ON")
+	else:
+		print("AIM MODE OFF")
+
+
+func set_position_axis(axis: float):
+	if is_equal_approx(position_axis, axis):
+		return
+
+	position_axis = axis
+	position_axis_changed.emit(position_axis)
 
 
 func process_dpad(delta: float):
 	var left_pressed = bool(latest_data.get("dpad_left", false))
 	var right_pressed = bool(latest_data.get("dpad_right", false))
 
+	# In normal mode, report the held direction as an axis.
+	# Movement is applied continuously by the ball while it is frozen.
+	if not aim_mode_active:
+		var requested_axis = 0.0
+		if left_pressed != right_pressed:
+			requested_axis = -1.0 if left_pressed else 1.0
+
+		if requested_axis != 0.0:
+			position_release_time = 0.0
+			set_position_axis(requested_axis)
+		elif not is_zero_approx(position_axis):
+			position_release_time += delta
+			if position_release_time >= dpad_release_debounce:
+				set_position_axis(0.0)
+				position_release_time = 0.0
+		else:
+			position_release_time = 0.0
+
+		reset_dpad_repeat_state()
+		return
+
+	# Never let D-pad positioning leak into aiming mode.
+	set_position_axis(0.0)
+	position_release_time = 0.0
+
 	if left_pressed:
 		left_release_time = 0.0
 		if not left_previous:
-			position_adjusted.emit(-1)
-			print("D-PAD LEFT")
+			aim_adjusted.emit(-1)
+			print("D-PAD LEFT - AIM")
 			left_hold_time = 0.0
 			left_repeat_time = 0.0
 		else:
@@ -115,7 +196,7 @@ func process_dpad(delta: float):
 				left_repeat_time += delta
 				while left_repeat_time >= dpad_repeat_interval:
 					left_repeat_time -= dpad_repeat_interval
-					position_adjusted.emit(-1)
+					aim_adjusted.emit(-1)
 		left_previous = true
 	elif left_previous:
 		left_release_time += delta
@@ -128,8 +209,8 @@ func process_dpad(delta: float):
 	if right_pressed:
 		right_release_time = 0.0
 		if not right_previous:
-			position_adjusted.emit(1)
-			print("D-PAD RIGHT")
+			aim_adjusted.emit(1)
+			print("D-PAD RIGHT - AIM")
 			right_hold_time = 0.0
 			right_repeat_time = 0.0
 		else:
@@ -138,7 +219,7 @@ func process_dpad(delta: float):
 				right_repeat_time += delta
 				while right_repeat_time >= dpad_repeat_interval:
 					right_repeat_time -= dpad_repeat_interval
-					position_adjusted.emit(1)
+					aim_adjusted.emit(1)
 		right_previous = true
 	elif right_previous:
 		right_release_time += delta
@@ -149,11 +230,23 @@ func process_dpad(delta: float):
 			right_repeat_time = 0.0
 
 
+func reset_dpad_repeat_state():
+	left_previous = false
+	right_previous = false
+	left_release_time = 0.0
+	right_release_time = 0.0
+	left_hold_time = 0.0
+	right_hold_time = 0.0
+	left_repeat_time = 0.0
+	right_repeat_time = 0.0
+
+
 func process_swing():
 	var button_b = bool(latest_data.get("button_b", false))
 
 	# Przytrzymanie B rozpoczyna przygotowanie rzutu.
 	if button_b and not button_b_previous:
+		throw_preparation_started.emit()
 		swing_armed = false
 		swing_peak = 0.0
 		swing_peak_axes = Vector3.ZERO
@@ -236,14 +329,11 @@ func reset_swing_state():
 
 
 func reset_dpad_state():
-	left_previous = false
-	right_previous = false
-	left_release_time = 0.0
-	right_release_time = 0.0
-	left_hold_time = 0.0
-	right_hold_time = 0.0
-	left_repeat_time = 0.0
-	right_repeat_time = 0.0
+	button_a_previous = false
+	button_one_previous = false
+	set_position_axis(0.0)
+	position_release_time = 0.0
+	reset_dpad_repeat_state()
 
 
 func get_controller_data() -> Dictionary:
@@ -258,6 +348,7 @@ func disconnect_from_phone():
 	connected = false
 	latest_data.clear()
 
+	set_aim_mode(false)
 	reset_swing_state()
 	reset_dpad_state()
 

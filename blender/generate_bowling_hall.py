@@ -16,7 +16,7 @@ from pathlib import Path
 import math
 import random
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "assets" / "models"
@@ -188,10 +188,20 @@ def make_monitor(x, y, z, frame, screen, cyan, pink):
 
 
 
-def make_wall_text(body, loc, rotation, size, mat, name):
-    bpy.ops.object.text_add(location=loc, rotation=rotation)
+def make_wall_text(body, loc, horizontal_axis, normal_axis, size, mat, name):
+    # Build an explicit orientation for text on vertical walls. The hall is
+    # rotated 180 degrees in main.tscn after export, so the local horizontal
+    # axis is chosen to keep lettering readable from inside the room.
+    x_axis = Vector(horizontal_axis).normalized()
+    z_axis = Vector(normal_axis).normalized()
+    y_axis = z_axis.cross(x_axis).normalized()
+    orientation = Matrix((x_axis, y_axis, z_axis)).transposed()
+
+    bpy.ops.object.text_add(location=loc)
     obj = bpy.context.object
     obj.name = name
+    obj.rotation_mode = "QUATERNION"
+    obj.rotation_quaternion = orientation.to_quaternion()
     obj.data.body = body
     obj.data.size = size
     obj.data.extrude = 0.0015
@@ -209,11 +219,19 @@ def make_wall_art_panel(x, y, z, facing, frame_mat, panel_mat, accent_mat, title
     # Colored graphic bands and a simple pin/ball motif.
     for offset, mat in ((-0.42, accent_mat), (0.42, title_mat)):
         cube("Poster_Graphic_Band", (surface_x + (0.018 if facing == "left" else -0.018), y + offset, z), (0.012, 1.82, 0.045), mat, 0.008)
-    # Text faces into the room from either wall.
-    rot_y = math.radians(90 if facing == "left" else -90)
-    text_x = surface_x + (0.026 if facing == "left" else -0.026)
-    make_wall_text("STRIKE", (text_x, y, z + 0.12), (math.radians(90), 0, rot_y + math.pi), 0.30, title_mat, "Poster_Title")
-    make_wall_text("BOWL  •  PLAY  •  REPEAT", (text_x, y, z - 0.24), (math.radians(90), 0, rot_y + math.pi), 0.095, accent_mat, "Poster_Subtitle")
+    # Text faces into the room and remains readable after the hall's
+    # 180-degree scene rotation in Godot.
+    if facing == "left":
+        text_horizontal = (0, 1, 0)
+        text_normal = (1, 0, 0)
+        text_x = surface_x + 0.026
+    else:
+        text_horizontal = (0, -1, 0)
+        text_normal = (-1, 0, 0)
+        text_x = surface_x - 0.026
+
+    make_wall_text("STRIKE", (text_x, y, z + 0.12), text_horizontal, text_normal, 0.30, title_mat, "Poster_Title")
+    make_wall_text("BOWL  •  PLAY  •  REPEAT", (text_x, y, z - 0.24), text_horizontal, text_normal, 0.095, accent_mat, "Poster_Subtitle")
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
@@ -310,8 +328,12 @@ def main():
     cube("Rear_Wall_Trim", (0, -14.35, 3.1), (11.8, 0.08, 0.18), metal, 0.02)
 
     # Branded wall treatments: illuminated feature sign and framed lane posters.
-    make_wall_text("STRIKE ZONE", (0, -14.30, 3.75), (math.radians(-90), 0, math.pi), 0.92, cyan, "Main_Backwall_Sign")
-    make_wall_text("BOWLING  •  FRIENDS  •  GOOD TIMES", (0, -14.29, 3.05), (math.radians(-90), 0, math.pi), 0.22, pink, "Main_Backwall_Tagline")
+    # Back-wall lettering faces the approach and compensates for the
+    # hall's 180-degree rotation in main.tscn.
+    backwall_text_horizontal = (-1, 0, 0)
+    backwall_text_normal = (0, 1, 0)
+    make_wall_text("STRIKE ZONE", (0, -14.30, 3.75), backwall_text_horizontal, backwall_text_normal, 0.92, cyan, "Main_Backwall_Sign")
+    make_wall_text("BOWLING  •  FRIENDS  •  GOOD TIMES", (0, -14.29, 3.05), backwall_text_horizontal, backwall_text_normal, 0.22, pink, "Main_Backwall_Tagline")
     for y in (-8.0, -1.5, 5.0, 11.0):
         make_wall_art_panel(-6.12, y, 3.15, "left", dark, screen, cyan, pink)
         make_wall_art_panel(6.12, y, 3.15, "right", dark, screen, cyan, pink)

@@ -7,17 +7,21 @@ enum GameState {
     GAME_OVER
 }
 
-@export_group("Physics Detection")
-@export var linear_velocity_threshold: float = 0.12
-@export var angular_velocity_threshold: float = 0.25
-@export var settle_time: float = 0.7
+@export_group("Throw Resolution")
+@export_range(1.0, 30.0, 0.5) var maximum_throw_duration: float = 15.0
+@export_range(0.5, 10.0, 0.1) var delay_after_reaching_pin_deck: float = 3.0
+@export_range(0.0, 1.0, 0.01) var pin_deck_detection_offset: float = 0.2
 
 @export_group("Controller")
-@export var dpad_movement_step: float = 0.05
+@export var aim_angle_step_degrees: float = 0.1
+@export var maximum_aim_angle_degrees: float = 3.0
+@export var lane_half_width_for_aim: float = 0.49
 
 @onready var ball = $"../BowlingBall"
 @onready var pin_formation = $"../PinFormation"
 @onready var bowling_controller = $"../BowlingController"
+@onready var aim_indicator = $"../AimIndicator"
+@onready var camera = $"../MainCamera"
 
 var game_state: GameState = GameState.READY
 
@@ -25,7 +29,11 @@ var frame_number: int = 1
 var throw_number: int = 1
 
 var pins_before_throw: int = 10
-var stopped_time: float = 0.0
+var throw_elapsed_time: float = 0.0
+var time_since_ball_reached_pin_deck: float = 0.0
+var ball_reached_pin_deck: bool = false
+
+var prepared_aim_angle_degrees: float = 0.0
 
 var score = BowlingScore.new()
 
@@ -34,8 +42,24 @@ var tenth_second_roll: int = 0
 
 
 func _ready():
-    bowling_controller.position_adjusted.connect(
-        _on_position_adjusted
+    bowling_controller.position_axis_changed.connect(
+        _on_position_axis_changed
+    )
+
+    bowling_controller.aim_mode_changed.connect(
+        _on_aim_mode_changed
+    )
+
+    bowling_controller.aim_adjusted.connect(
+        _on_aim_adjusted
+    )
+
+    bowling_controller.zoom_toggle_requested.connect(
+        _on_zoom_toggle_requested
+    )
+
+    bowling_controller.throw_preparation_started.connect(
+        _on_throw_preparation_started
     )
 
     bowling_controller.throw_requested.connect(
@@ -45,6 +69,10 @@ func _ready():
     ball.manual_reset_requested.connect(
         _on_manual_ball_reset_requested
     )
+
+    ball.aim_angle_radians = deg_to_rad(prepared_aim_angle_degrees)
+    aim_indicator.set_aim_angle(ball.aim_angle_radians)
+    aim_indicator.set_aiming(false)
 
     print("============================")
     print("BOWLING GAME STARTED")
@@ -59,7 +87,7 @@ func _physics_process(delta):
             check_for_launch()
 
         GameState.ROLLING:
-            check_if_objects_stopped(delta)
+            update_throw_resolution(delta)
 
         GameState.RESOLVING:
             pass
@@ -70,44 +98,60 @@ func _physics_process(delta):
 
 func check_for_launch():
     if ball.has_launched:
+        ball.dpad_movement_axis = 0.0
+        bowling_controller.set_aim_mode(false)
+        aim_indicator.set_aiming(false)
+
         game_state = GameState.ROLLING
-        stopped_time = 0.0
+        reset_throw_tracking()
 
         print("Frame ", frame_number, " | Throw ", throw_number, " started")
 
 
-func check_if_objects_stopped(delta):
-    # Once the ball has nearly stopped, give the pins a short reaction window.
-    # Do not wait for every pin to become fully stationary.
-    if not ball_is_stopped():
-        stopped_time = 0.0
+func reset_throw_tracking():
+    throw_elapsed_time = 0.0
+    time_since_ball_reached_pin_deck = 0.0
+    ball_reached_pin_deck = false
+
+
+func update_throw_resolution(delta: float):
+    throw_elapsed_time += delta
+
+    # The ball has completed the lane when it reaches the pin-deck area.
+    # This is derived from the current pin formation position, not a
+    # hard-coded world-space Z coordinate.
+    var pin_deck_end_z = pin_formation.global_position.z + pin_deck_detection_offset
+
+    if not ball_reached_pin_deck and ball.global_position.z <= pin_deck_end_z:
+        ball_reached_pin_deck = true
+        time_since_ball_reached_pin_deck = 0.0
+        print("Ball reached the pin deck. End-of-lane timer started.")
+    elif ball_reached_pin_deck:
+        time_since_ball_reached_pin_deck += delta
+
+    var standing_pins = pin_formation.get_standing_pins()
+
+    # Condition 1: every pin has been knocked down.
+    if standing_pins == 0:
+        print("Throw ended: all pins knocked down.")
+        resolve_throw()
         return
 
-    stopped_time += delta
-
-    if stopped_time >= settle_time:
+    # Condition 2: hard safety limit, including throws where the ball
+    # never reaches the pin deck (for example, when it enters a gutter).
+    if throw_elapsed_time >= maximum_throw_duration:
+        print("Throw ended: maximum duration reached.")
         resolve_throw()
+        return
 
-
-func ball_is_stopped() -> bool:
-    return (
-        ball.linear_velocity.length() < linear_velocity_threshold
-        and ball.angular_velocity.length() < angular_velocity_threshold
-    )
-
-
-func pins_are_stopped() -> bool:
-    for pin in pin_formation.pins:
-        if not is_instance_valid(pin):
-            continue
-
-        if pin.linear_velocity.length() >= linear_velocity_threshold:
-            return false
-
-        if pin.angular_velocity.length() >= angular_velocity_threshold:
-            return false
-
-    return true
+    # Condition 3: allow three seconds for pin collisions to settle after
+    # the ball reaches the end of the lane, then stop any remaining motion.
+    if (
+        ball_reached_pin_deck
+        and time_since_ball_reached_pin_deck >= delay_after_reaching_pin_deck
+    ):
+        print("Throw ended: end-of-lane delay elapsed.")
+        resolve_throw()
 
 
 func stop_all_objects():
@@ -127,6 +171,8 @@ func stop_all_objects():
 func resolve_throw():
     game_state = GameState.RESOLVING
 
+    # Freeze the remaining motion so the result is deterministic and the
+    # next throw can begin without waiting for physics to stop naturally.
     stop_all_objects()
 
     var standing_pins = pin_formation.get_standing_pins()
@@ -273,23 +319,62 @@ func finish_game():
     print("================================")
 
 
-func _on_position_adjusted(direction: int):
-    if game_state != GameState.READY:
+func _on_position_axis_changed(axis: float):
+    if game_state != GameState.READY or ball.has_launched:
+        ball.dpad_movement_axis = 0.0
         return
 
-    if ball.has_launched:
+    ball.dpad_movement_axis = axis
+
+
+func _on_zoom_toggle_requested():
+    camera.toggle_manual_zoom()
+
+
+func _on_throw_preparation_started():
+    camera.set_manual_zoom(false)
+
+
+func _on_aim_mode_changed(enabled: bool):
+    if enabled and (game_state != GameState.READY or ball.has_launched):
+        bowling_controller.set_aim_mode(false)
         return
 
-    var min_x = -0.45
-    var max_x = 0.45
+    aim_indicator.set_aiming(enabled)
 
-    ball.position.x = clampf(
-        ball.position.x + direction * dpad_movement_step,
-        min_x,
-        max_x
+    if enabled:
+        aim_indicator.set_aim_angle(ball.aim_angle_radians)
+
+
+func _on_aim_adjusted(direction: int):
+    if game_state != GameState.READY or ball.has_launched:
+        return
+
+    var distance_to_pins = maxf(
+        absf(ball.global_position.z - pin_formation.global_position.z),
+        1.0
     )
 
-    print("Ball position X: ", ball.position.x)
+    # Keep the projected aiming line inside the playable lane.
+    var maximum_left_angle = minf(
+        maximum_aim_angle_degrees,
+        rad_to_deg(atan2(lane_half_width_for_aim + ball.global_position.x, distance_to_pins))
+    )
+    var maximum_right_angle = minf(
+        maximum_aim_angle_degrees,
+        rad_to_deg(atan2(lane_half_width_for_aim - ball.global_position.x, distance_to_pins))
+    )
+
+    prepared_aim_angle_degrees = clampf(
+        prepared_aim_angle_degrees + direction * aim_angle_step_degrees,
+        -maximum_left_angle,
+        maximum_right_angle
+    )
+
+    ball.aim_angle_radians = deg_to_rad(prepared_aim_angle_degrees)
+    aim_indicator.set_aim_angle(ball.aim_angle_radians)
+
+    print("Aim angle: ", prepared_aim_angle_degrees, " degrees")
 
 
 func _on_throw_requested(strength: float, hook: float):
@@ -301,14 +386,22 @@ func _on_throw_requested(strength: float, hook: float):
         print("Throw ignored: ball is already launched.")
         return
 
+    bowling_controller.set_aim_mode(false)
+    ball.dpad_movement_axis = 0.0
+
     print("Phone throw strength: ", strength)
     print("Phone hook amount: ", hook)
+    print("Aim angle: ", prepared_aim_angle_degrees, " degrees")
 
     ball.launch(strength, hook)
 
 
 func _on_manual_ball_reset_requested():
+    bowling_controller.set_aim_mode(false)
+    aim_indicator.set_aiming(false)
+    ball.dpad_movement_axis = 0.0
+
     if game_state == GameState.ROLLING:
         game_state = GameState.READY
-        stopped_time = 0.0
+        reset_throw_tracking()
         print("Throw cancelled. Ball reset. Ready for another throw.")
