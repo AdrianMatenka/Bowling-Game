@@ -111,9 +111,9 @@ func _update_visuals() -> void:
         if not dash.visible:
             continue
 
-        var position := start + forward * distance_along
-        position.y = indicator_height
-        dash.global_position = position
+        var dash_position := start + forward * distance_along
+        dash_position.y = indicator_height
+        dash.global_position = dash_position
         dash.global_rotation = Vector3(0.0, -_aim_angle, 0.0)
 
     # Two short segments form an arrow head at the far end of the trajectory.
@@ -141,8 +141,8 @@ func _update_visuals() -> void:
             sin(angle) * arc_radius
         )
 
-        var position := _ball.global_position + offset
-        position.y = indicator_height
+        var arc_position := _ball.global_position + offset
+        arc_position.y = indicator_height
 
         var tangent := Vector3(
             -sin(angle),
@@ -151,8 +151,8 @@ func _update_visuals() -> void:
         )
 
         var arc_piece := _arc_pieces[i]
-        arc_piece.global_position = position
-        arc_piece.look_at(position + tangent, Vector3.UP)
+        arc_piece.global_position = arc_position
+        arc_piece.look_at(arc_position + tangent, Vector3.UP)
 
 
 func _align_arrow_wing(
