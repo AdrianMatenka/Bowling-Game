@@ -273,8 +273,8 @@ def main():
         if i != CENTER_LANE:
             for row in range(4):
                 for col in range(row + 1):
-                    px = x + (col - row / 2) * 0.28
-                    py = 7.7 + row * 0.28
+                    px = x - (col - row / 2) * 0.28
+                    py = -7.7 - row * 0.28
                     make_pin("Static_Pin_Lane_%02d" % (i + 1), (px, py, 0.215), white, red)
 
         # Low separators run BETWEEN the lanes, alongside the gutters.
