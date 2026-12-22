@@ -1,8 +1,11 @@
 extends Camera3D
 
 @export_group("Camera Position")
-@export var camera_position: Vector3 = Vector3(-0.4, 1.8, 12.0)
-@export var focus_point: Vector3 = Vector3(0.0, 0.35, -7.8)
+@export var camera_lateral_offset: float = -0.4
+@export var camera_height: float = 1.8
+@export var camera_distance_behind_ball: float = 0.9
+@export var focus_height: float = 0.35
+@export var focus_point_z: float = -7.8
 @export_range(20.0, 110.0, 1.0) var starting_fov: float = 70.0
 
 @export_group("Shot Zoom")
@@ -10,19 +13,17 @@ extends Camera3D
 @export_range(0.1, 5.0, 0.1) var zoom_in_duration: float = 1.7
 @export_range(0.1, 5.0, 0.1) var zoom_out_duration: float = 0.8
 
-var _ball: Node
+var _ball: Node3D
+var _camera_z_position: float
 var _shot_camera_active: bool = false
 var _camera_tween: Tween
 
 
 func _ready() -> void:
-    _ball = get_node("../BowlingBall")
+    _ball = get_node("../BowlingBall") as Node3D
+    _camera_z_position = _ball.global_position.z + camera_distance_behind_ball
 
-    # The camera is offset slightly to the left of the lane center.
-    # This keeps the unchanged ball position visible in the lower-right
-    # area of the frame without moving the ball to match the camera.
-    global_position = camera_position
-    look_at(focus_point, Vector3.UP)
+    _update_lateral_position()
     fov = starting_fov
     make_current()
 
@@ -30,6 +31,10 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
     if not is_instance_valid(_ball):
         return
+
+    # Follow the ball one-to-one on X. Its own position remains controlled
+    # by the D-pad; the camera simply preserves the same relative offset.
+    _update_lateral_position()
 
     var ball_is_launched := bool(_ball.get("has_launched"))
 
@@ -40,6 +45,20 @@ func _process(_delta: float) -> void:
     elif not ball_is_launched and _shot_camera_active:
         _shot_camera_active = false
         _animate_fov(starting_fov, zoom_out_duration)
+
+
+func _update_lateral_position() -> void:
+    var ball_x := _ball.global_position.x
+
+    global_position = Vector3(
+        ball_x + camera_lateral_offset,
+        camera_height,
+        _camera_z_position
+    )
+    look_at(
+        Vector3(ball_x, focus_height, focus_point_z),
+        Vector3.UP
+    )
 
 
 func _animate_fov(target_fov: float, duration: float) -> void:
