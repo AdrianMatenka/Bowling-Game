@@ -8,6 +8,7 @@
 [ext_resource type="Script" uid="uid://c7hgvg4swwj3c" path="res://scripts/game/bowling_controller.gd" id="7_272bh"]
 [ext_resource type="PackedScene" path="res://scenes/bowling/ball_pit.tscn" id="8_pit"]
 [ext_resource type="PackedScene" path="res://assets/models/bowling_hall.glb" id="9_hall"]
+[ext_resource type="Script" path="res://scripts/game/bowling_camera.gd" id="10_camera"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_ig7tw"]
 size = Vector3(20, 0.5, 28)
@@ -18,7 +19,8 @@ size = Vector3(20, 0.5, 28)
 [node name="Game" type="Node3D" unique_id=1137582630]
 
 [node name="MainCamera" type="Camera3D" parent="." unique_id=1021229414]
-transform = Transform3D(1, 0, 0, 0, 0.9396925, 0.3420201, 0, -0.3420201, 0.9396925, 0, 0.5, -5)
+script = ExtResource("10_camera")
+fov = 70.0
 
 [node name="MainLight" type="DirectionalLight3D" parent="." unique_id=605773608]
 transform = Transform3D(0.8660254, 0.35355338, -0.35355338, 0, 0.70710677, 0.70710677, 0.5, -0.6123724, 0.6123724, 0, 0, 0)
