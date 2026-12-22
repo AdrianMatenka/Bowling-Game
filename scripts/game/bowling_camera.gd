@@ -1,8 +1,10 @@
 extends Camera3D
 
 @export_group("Starting Shot")
-@export var starting_position: Vector3 = Vector3(-0.8, 1.8, 14.5)
-@export var focus_point: Vector3 = Vector3(0.0, 0.35, -7.8)
+@export var camera_height: float = 1.8
+@export var distance_behind_ball: float = 2.3
+@export var focus_height: float = 0.35
+@export var focus_z: float = -7.8
 @export_range(20.0, 110.0, 1.0) var starting_fov: float = 70.0
 
 @export_group("Shot Zoom")
@@ -10,16 +12,15 @@ extends Camera3D
 @export_range(0.1, 5.0, 0.1) var zoom_in_duration: float = 1.7
 @export_range(0.1, 5.0, 0.1) var zoom_out_duration: float = 0.8
 
-var _ball: Node
+var _ball: Node3D
 var _shot_camera_active: bool = false
 var _camera_tween: Tween
 
 
 func _ready() -> void:
-    _ball = get_node("../BowlingBall")
+    _ball = get_node("../BowlingBall") as Node3D
 
-    global_position = starting_position
-    look_at(focus_point, Vector3.UP)
+    _position_behind_ball()
     fov = starting_fov
     make_current()
 
@@ -30,6 +31,10 @@ func _process(_delta: float) -> void:
 
     var ball_is_launched := bool(_ball.get("has_launched"))
 
+    if not ball_is_launched:
+        # Keep the camera centered behind the ball while the player adjusts its position.
+        _position_behind_ball()
+
     if ball_is_launched and not _shot_camera_active:
         _shot_camera_active = true
         _animate_fov(zoom_fov, zoom_in_duration)
@@ -37,6 +42,20 @@ func _process(_delta: float) -> void:
     elif not ball_is_launched and _shot_camera_active:
         _shot_camera_active = false
         _animate_fov(starting_fov, zoom_out_duration)
+
+
+func _position_behind_ball() -> void:
+    var ball_position := _ball.global_position
+
+    global_position = Vector3(
+        ball_position.x,
+        camera_height,
+        ball_position.z + distance_behind_ball
+    )
+    look_at(
+        Vector3(ball_position.x, focus_height, focus_z),
+        Vector3.UP
+    )
 
 
 func _animate_fov(target_fov: float, duration: float) -> void:
