@@ -274,7 +274,7 @@ def main():
             for row in range(4):
                 for col in range(row + 1):
                     px = x + (col - row / 2) * 0.19
-                    py = -8.5 + row * 0.28
+                    py = -8.5 - row * 0.28
                     make_pin("Static_Pin_Lane_%02d" % (i + 1), (px, py, 0.215), white, red)
 
         # Low separators run BETWEEN the lanes, alongside the gutters.
