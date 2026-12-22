@@ -15,6 +15,7 @@ this to Godot's Y-up / Z-forward convention.
 from pathlib import Path
 import math
 import random
+import tempfile
 import bpy
 from mathutils import Matrix, Vector
 
@@ -208,6 +209,278 @@ def detach_procedural_links_for_gltf():
 def restore_procedural_links(detached):
     for node_tree, source_socket, target_socket in detached:
         node_tree.links.new(source_socket, target_socket)
+
+
+
+def collect_mesh_materials(mesh_objects):
+    """Return unique node materials used by bakeable mesh objects."""
+    materials = {}
+    for obj in mesh_objects:
+        for mat in obj.data.materials:
+            if mat is not None:
+                mat.use_nodes = True
+                materials[mat.name] = mat
+    result = list(materials.values())
+    if not result:
+        raise RuntimeError("No mesh materials were found for the bowling hall bake.")
+    for mat in result:
+        if get_principled(mat) is None:
+            raise RuntimeError("Material has no Principled BSDF: " + mat.name)
+    return result
+
+
+def prepare_bake_uv_atlas(mesh_objects):
+    """Create one non-overlapping UV atlas across all mesh objects without joining them."""
+    for obj in mesh_objects:
+        if obj.data.users > 1:
+            obj.data = obj.data.copy()
+        for uv_layer in list(obj.data.uv_layers):
+            obj.data.uv_layers.remove(uv_layer)
+        obj.data.uv_layers.new(name="UVMap")
+
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in mesh_objects:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = mesh_objects[0]
+
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(island_margin=0.001)
+    # Pack in multi-object Edit Mode so islands from different objects never overlap.
+    bpy.ops.uv.pack_islands(rotate=True, margin=0.004)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def create_bake_image(name, size, colorspace):
+    image = bpy.data.images.new(
+        name=name,
+        width=size,
+        height=size,
+        alpha=True,
+        float_buffer=False,
+    )
+    image.colorspace_settings.name = colorspace
+    image.alpha_mode = "STRAIGHT"
+    return image
+
+
+def create_bake_target_nodes(materials, image, label):
+    """Add an active Image Texture target to every material that participates in baking."""
+    targets = {}
+    for mat in materials:
+        nodes = mat.node_tree.nodes
+        for node in nodes:
+            node.select = False
+        target = nodes.new("ShaderNodeTexImage")
+        target.name = "Bake Target | " + label
+        target.label = "BAKE TARGET | " + label
+        target.image = image
+        target.select = True
+        nodes.active = target
+        targets[mat.name] = target
+    return targets
+
+
+def activate_bake_targets(materials, targets):
+    for mat in materials:
+        nodes = mat.node_tree.nodes
+        for node in nodes:
+            node.select = False
+        target = targets[mat.name]
+        target.select = True
+        nodes.active = target
+
+
+def save_bake_image(image, filepath):
+    image.filepath_raw = str(filepath)
+    image.file_format = "PNG"
+    image.save()
+    # Keep the baked pixels available to Blender while GLB export reads the PNG.
+    image.pack()
+
+
+def bake_roughness_atlas(mesh_objects, materials, targets, image):
+    """Bake the procedural Principled roughness input as an emission grayscale pass."""
+    activate_bake_targets(materials, targets)
+    temporary_nodes = []
+    restored_links = []
+
+    try:
+        for mat in materials:
+            tree = mat.node_tree
+            shader = get_principled(mat)
+            output = next(
+                (
+                    node for node in tree.nodes
+                    if node.bl_idname == "ShaderNodeOutputMaterial" and node.is_active_output
+                ),
+                None,
+            )
+            if output is None:
+                output = next(
+                    (node for node in tree.nodes if node.bl_idname == "ShaderNodeOutputMaterial"),
+                    None,
+                )
+            if output is None:
+                raise RuntimeError("Material has no Material Output node: " + mat.name)
+
+            surface = output.inputs["Surface"]
+            for link in list(surface.links):
+                restored_links.append((tree, link.from_socket, surface))
+                tree.links.remove(link)
+
+            emission = tree.nodes.new("ShaderNodeEmission")
+            emission.name = "Temporary Roughness Bake Output"
+            emission.inputs["Strength"].default_value = 1.0
+            tree.links.new(shader.inputs["Roughness"], emission.inputs["Color"])
+            tree.links.new(emission.outputs["Emission"], surface)
+            temporary_nodes.append((tree, emission))
+
+        bpy.context.scene.render.bake.use_pass_color = True
+        bpy.context.scene.render.bake.use_pass_direct = False
+        bpy.context.scene.render.bake.use_pass_indirect = False
+        bpy.ops.object.bake(
+            type="EMIT",
+            margin=16,
+            margin_type="EXTEND",
+            use_clear=True,
+            target="IMAGE_TEXTURES",
+        )
+    finally:
+        for tree, emission in temporary_nodes:
+            for link in list(emission.outputs["Emission"].links):
+                tree.links.remove(link)
+            tree.nodes.remove(emission)
+        for tree, source_socket, target_socket in restored_links:
+            tree.links.new(source_socket, target_socket)
+
+
+def bake_pbr_atlases(mesh_objects, materials, temp_dir):
+    """Bake base color, roughness and tangent-space normals into shared GLB atlases."""
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 16
+    scene.render.bake.margin = 16
+    scene.render.bake.margin_type = "EXTEND"
+
+    # Preserve the original material nodes and each object's Generated coordinates.
+    # Only UVs and temporary bake targets are added after the editable .blend is saved.
+    prepare_bake_uv_atlas(mesh_objects)
+
+    base_color = create_bake_image("BowlingHall_BaseColor", 4096, "sRGB")
+    roughness = create_bake_image("BowlingHall_Roughness", 2048, "Non-Color")
+    normal = create_bake_image("BowlingHall_Normal", 4096, "Non-Color")
+
+    base_targets = create_bake_target_nodes(materials, base_color, "Base Color")
+    activate_bake_targets(materials, base_targets)
+    scene.render.bake.use_pass_color = True
+    scene.render.bake.use_pass_direct = False
+    scene.render.bake.use_pass_indirect = False
+    bpy.ops.object.bake(
+        type="DIFFUSE",
+        pass_filter={"COLOR"},
+        margin=16,
+        margin_type="EXTEND",
+        use_clear=True,
+        target="IMAGE_TEXTURES",
+    )
+    save_bake_image(base_color, Path(temp_dir) / "BowlingHall_BaseColor.png")
+
+    rough_targets = create_bake_target_nodes(materials, roughness, "Roughness")
+    bake_roughness_atlas(mesh_objects, materials, rough_targets, roughness)
+    save_bake_image(roughness, Path(temp_dir) / "BowlingHall_Roughness.png")
+
+    normal_targets = create_bake_target_nodes(materials, normal, "Normal")
+    activate_bake_targets(materials, normal_targets)
+    bpy.ops.object.bake(
+        type="NORMAL",
+        normal_space="TANGENT",
+        margin=16,
+        margin_type="EXTEND",
+        use_clear=True,
+        target="IMAGE_TEXTURES",
+    )
+    save_bake_image(normal, Path(temp_dir) / "BowlingHall_Normal.png")
+
+    print("Baked PBR atlases: 4096px base color, 2048px roughness, 4096px tangent normals")
+    return {
+        "base_color": base_color,
+        "roughness": roughness,
+        "normal": normal,
+    }
+
+
+def make_gltf_baked_material(source_mat, atlases):
+    """Create a glTF-safe material that uses baked PBR atlases and keeps scalar settings."""
+    baked_mat = source_mat.copy()
+    baked_mat.name = source_mat.name + " | Godot Baked"
+    tree = baked_mat.node_tree
+    nodes = tree.nodes
+    shader = get_principled(baked_mat)
+    output = next(
+        (
+            node for node in nodes
+            if node.bl_idname == "ShaderNodeOutputMaterial" and node.is_active_output
+        ),
+        None,
+    )
+    if output is None:
+        output = next((node for node in nodes if node.bl_idname == "ShaderNodeOutputMaterial"), None)
+    if shader is None or output is None:
+        raise RuntimeError("Cannot create glTF material from: " + source_mat.name)
+
+    # Strip Blender-only procedural nodes from the export copy, not from the source .blend.
+    for node in list(nodes):
+        if node not in (shader, output):
+            nodes.remove(node)
+
+    for socket_name in ("Base Color", "Roughness", "Normal"):
+        socket = shader.inputs.get(socket_name)
+        if socket is not None:
+            for link in list(socket.links):
+                tree.links.remove(link)
+
+    for link in list(output.inputs["Surface"].links):
+        tree.links.remove(link)
+    tree.links.new(shader.outputs["BSDF"], output.inputs["Surface"])
+
+    uv_node = nodes.new("ShaderNodeUVMap")
+    uv_node.uv_map = "UVMap"
+    uv_node.label = "Baked UV Atlas"
+
+    def add_atlas_texture(name, image):
+        texture = nodes.new("ShaderNodeTexImage")
+        texture.name = name
+        texture.label = name
+        texture.image = image
+        texture.interpolation = "Linear"
+        texture.extension = "EXTEND"
+        tree.links.new(uv_node.outputs["UV"], texture.inputs["Vector"])
+        return texture
+
+    color_texture = add_atlas_texture("Baked Base Color", atlases["base_color"])
+    rough_texture = add_atlas_texture("Baked Roughness", atlases["roughness"])
+    normal_texture = add_atlas_texture("Baked Tangent Normal", atlases["normal"])
+    normal_map = nodes.new("ShaderNodeNormalMap")
+    normal_map.space = "TANGENT"
+    normal_map.inputs["Strength"].default_value = 1.0
+
+    tree.links.new(color_texture.outputs["Color"], shader.inputs["Base Color"])
+    tree.links.new(rough_texture.outputs["Color"], shader.inputs["Roughness"])
+    tree.links.new(normal_texture.outputs["Color"], normal_map.inputs["Color"])
+    tree.links.new(normal_map.outputs["Normal"], shader.inputs["Normal"])
+    return baked_mat
+
+
+def apply_gltf_baked_materials(mesh_objects, materials, atlases):
+    replacements = {
+        mat.name: make_gltf_baked_material(mat, atlases)
+        for mat in materials
+    }
+    for obj in mesh_objects:
+        for slot_index, mat in enumerate(obj.data.materials):
+            if mat is not None and mat.name in replacements:
+                obj.data.materials[slot_index] = replacements[mat.name]
 
 
 def cube(name, loc, scale, mat, bevel=0.0):
@@ -642,25 +915,35 @@ def main():
             cube("Ceiling_Light_Housing", (x, y, 5.015), (1.15, 0.62, 0.045), metal, 0.035)
             cube("Ceiling_Light_Diffuser", (x, y, 4.985), (1.02, 0.49, 0.018), diffuser, 0.025)
 
-    # Organize the generated scene and save editable + runtime versions.
+    # Save the editable source first: it keeps the original procedural materials intact.
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.origin_set(type="ORIGIN_GEOMETRY", center="BOUNDS")
     bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
-    # glTF cannot carry Blender procedural Noise/Wave/Bump node graphs.
-    # Save the full procedural setup in .blend, then export its Principled
-    # base-color / roughness / metallic fallback values for Godot.
-    detached_links = detach_procedural_links_for_gltf()
-    bpy.ops.export_scene.gltf(
-        filepath=str(GLB_PATH),
-        export_format="GLB",
-        use_selection=True,
-        export_apply=True,
-        export_yup=True,
-        export_materials="EXPORT",
-    )
-    restore_procedural_links(detached_links)
-    print("Created bowling hall:", BLEND_PATH)
-    print("Exported Godot environment:", GLB_PATH)
+
+    # Bake the original per-object procedural shaders into shared UV atlases.
+    # The export-only material copies use those atlases; the .blend remains procedural.
+    mesh_objects = [
+        obj for obj in bpy.context.scene.objects
+        if obj.type == "MESH" and len(obj.data.polygons) > 0
+    ]
+    materials = collect_mesh_materials(mesh_objects)
+    with tempfile.TemporaryDirectory(prefix="bowling_hall_pbr_") as temp_dir:
+        atlases = bake_pbr_atlases(mesh_objects, materials, temp_dir)
+        apply_gltf_baked_materials(mesh_objects, materials, atlases)
+
+        bpy.ops.object.select_all(action="SELECT")
+        bpy.ops.export_scene.gltf(
+            filepath=str(GLB_PATH),
+            export_format="GLB",
+            use_selection=True,
+            export_apply=True,
+            export_yup=True,
+            export_materials="EXPORT",
+            export_image_format="AUTO",
+        )
+
+    print("Created procedural Blender source:", BLEND_PATH)
+    print("Exported Godot PBR environment:", GLB_PATH)
     print("Lanes:", LANE_COUNT, "| playable center lane:", CENTER_LANE + 1)
 
 if __name__ == "__main__":
