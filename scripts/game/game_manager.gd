@@ -13,7 +13,7 @@ enum GameState {
 @export var settle_time: float = 0.7
 
 @export_group("Controller")
-@export var dpad_movement_step: float = 0.025
+@export var dpad_movement_step: float = 0.05
 
 @onready var ball = $"../BowlingBall"
 @onready var pin_formation = $"../PinFormation"
