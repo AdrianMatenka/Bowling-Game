@@ -43,4 +43,7 @@ jobs:
             exit 0
           fi
           git commit -m "Regenerate bowling hall Blender assets"
+          # Preserve any commits pushed while Blender was generating the scene.
+          git fetch origin development
+          git rebase origin/development
           git push origin HEAD:development
