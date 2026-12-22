@@ -1,12 +1,12 @@
 extends Camera3D
 
 @export_group("Camera Position")
-@export var camera_lateral_offset: float = -0.4
-@export var camera_height: float = 1.8
-@export var camera_distance_behind_ball: float = 0.9
+@export var camera_lateral_offset: float = 0.0
+@export var camera_height: float = 0.85
+@export var camera_distance_behind_ball: float = 1.6
 @export var focus_height: float = 0.35
-@export var focus_point_z: float = -7.8
-@export_range(20.0, 110.0, 1.0) var starting_fov: float = 70.0
+@export var focus_point_z: float = -7.7
+@export_range(20.0, 110.0, 1.0) var starting_fov: float = 55.0
 
 @export_group("Shot Zoom")
 @export_range(10.0, 90.0, 1.0) var zoom_fov: float = 36.0

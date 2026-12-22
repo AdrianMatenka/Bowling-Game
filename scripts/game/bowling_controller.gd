@@ -6,6 +6,8 @@ signal controller_data_updated(data: Dictionary)
 
 signal throw_requested(strength: float, hook: float)
 signal position_adjusted(direction: int)
+signal aim_mode_changed(enabled: bool)
+signal aim_adjusted(direction: int)
 
 const PHONE_IP = "192.168.1.100"
 
@@ -41,7 +43,10 @@ var connected: bool = false
 
 var latest_data: Dictionary = {}
 
+var button_a_previous: bool = false
 var button_b_previous: bool = false
+var aim_mode_active: bool = false
+
 var left_previous: bool = false
 var right_previous: bool = false
 var left_release_time: float = 0.0
@@ -58,208 +63,241 @@ var prepared_hook_amount: float = 0.0
 
 
 func _ready():
-	print("Initializing DSU Controller...")
+    print("Initializing DSU Controller...")
 
-	dsu_controller = DSUController.new()
-	socket_initialized = dsu_controller.connect_to_phone(PHONE_IP)
+    dsu_controller = DSUController.new()
+    socket_initialized = dsu_controller.connect_to_phone(PHONE_IP)
 
-	if socket_initialized:
-		print("DSU initialized. Waiting for data...")
-	else:
-		print("ERROR: DSU initialization failed")
+    if socket_initialized:
+        print("DSU initialized. Waiting for data...")
+    else:
+        print("ERROR: DSU initialization failed")
 
 
 func _process(delta):
-	if not socket_initialized:
-		return
+    if not socket_initialized:
+        return
 
-	dsu_controller.update_data()
-	latest_data = dsu_controller.get_data()
+    dsu_controller.update_data()
+    latest_data = dsu_controller.get_data()
 
-	var connection_status = bool(latest_data.get("connected", false))
+    var connection_status = bool(latest_data.get("connected", false))
 
-	if connection_status != connected:
-		connected = connection_status
+    if connection_status != connected:
+        connected = connection_status
 
-		if connected:
-			print("DSU CONNECTED!")
-			controller_connected.emit()
-		else:
-			print("DSU DISCONNECTED!")
-			controller_disconnected.emit()
-			reset_swing_state()
-			reset_dpad_state()
+        if connected:
+            print("DSU CONNECTED!")
+            controller_connected.emit()
+        else:
+            print("DSU DISCONNECTED!")
+            controller_disconnected.emit()
+            set_aim_mode(false)
+            reset_swing_state()
+            reset_dpad_state()
 
-	if not connected:
-		return
+    if not connected:
+        return
 
-	controller_data_updated.emit(latest_data)
-	process_dpad(delta)
-	process_swing()
+    controller_data_updated.emit(latest_data)
+    process_aim_button()
+    process_dpad(delta)
+    process_swing()
+
+
+func process_aim_button():
+    var button_a = bool(latest_data.get("button_a", false))
+
+    if button_a and not button_a_previous:
+        set_aim_mode(not aim_mode_active)
+
+    button_a_previous = button_a
+
+
+func set_aim_mode(enabled: bool):
+    if aim_mode_active == enabled:
+        return
+
+    aim_mode_active = enabled
+    aim_mode_changed.emit(aim_mode_active)
+
+    if aim_mode_active:
+        print("AIM MODE ON")
+    else:
+        print("AIM MODE OFF")
+
+
+func emit_dpad_adjustment(direction: int):
+    if aim_mode_active:
+        aim_adjusted.emit(direction)
+    else:
+        position_adjusted.emit(direction)
 
 
 func process_dpad(delta: float):
-	var left_pressed = bool(latest_data.get("dpad_left", false))
-	var right_pressed = bool(latest_data.get("dpad_right", false))
+    var left_pressed = bool(latest_data.get("dpad_left", false))
+    var right_pressed = bool(latest_data.get("dpad_right", false))
 
-	if left_pressed:
-		left_release_time = 0.0
-		if not left_previous:
-			position_adjusted.emit(-1)
-			print("D-PAD LEFT")
-			left_hold_time = 0.0
-			left_repeat_time = 0.0
-		else:
-			left_hold_time += delta
-			if left_hold_time >= dpad_initial_repeat_delay:
-				left_repeat_time += delta
-				while left_repeat_time >= dpad_repeat_interval:
-					left_repeat_time -= dpad_repeat_interval
-					position_adjusted.emit(-1)
-		left_previous = true
-	elif left_previous:
-		left_release_time += delta
-		if left_release_time >= dpad_release_debounce:
-			left_previous = false
-			left_release_time = 0.0
-			left_hold_time = 0.0
-			left_repeat_time = 0.0
+    if left_pressed:
+        left_release_time = 0.0
+        if not left_previous:
+            emit_dpad_adjustment(-1)
+            print("D-PAD LEFT")
+            left_hold_time = 0.0
+            left_repeat_time = 0.0
+        else:
+            left_hold_time += delta
+            if left_hold_time >= dpad_initial_repeat_delay:
+                left_repeat_time += delta
+                while left_repeat_time >= dpad_repeat_interval:
+                    left_repeat_time -= dpad_repeat_interval
+                    emit_dpad_adjustment(-1)
+        left_previous = true
+    elif left_previous:
+        left_release_time += delta
+        if left_release_time >= dpad_release_debounce:
+            left_previous = false
+            left_release_time = 0.0
+            left_hold_time = 0.0
+            left_repeat_time = 0.0
 
-	if right_pressed:
-		right_release_time = 0.0
-		if not right_previous:
-			position_adjusted.emit(1)
-			print("D-PAD RIGHT")
-			right_hold_time = 0.0
-			right_repeat_time = 0.0
-		else:
-			right_hold_time += delta
-			if right_hold_time >= dpad_initial_repeat_delay:
-				right_repeat_time += delta
-				while right_repeat_time >= dpad_repeat_interval:
-					right_repeat_time -= dpad_repeat_interval
-					position_adjusted.emit(1)
-		right_previous = true
-	elif right_previous:
-		right_release_time += delta
-		if right_release_time >= dpad_release_debounce:
-			right_previous = false
-			right_release_time = 0.0
-			right_hold_time = 0.0
-			right_repeat_time = 0.0
+    if right_pressed:
+        right_release_time = 0.0
+        if not right_previous:
+            emit_dpad_adjustment(1)
+            print("D-PAD RIGHT")
+            right_hold_time = 0.0
+            right_repeat_time = 0.0
+        else:
+            right_hold_time += delta
+            if right_hold_time >= dpad_initial_repeat_delay:
+                right_repeat_time += delta
+                while right_repeat_time >= dpad_repeat_interval:
+                    right_repeat_time -= dpad_repeat_interval
+                    emit_dpad_adjustment(1)
+        right_previous = true
+    elif right_previous:
+        right_release_time += delta
+        if right_release_time >= dpad_release_debounce:
+            right_previous = false
+            right_release_time = 0.0
+            right_hold_time = 0.0
+            right_repeat_time = 0.0
 
 
 func process_swing():
-	var button_b = bool(latest_data.get("button_b", false))
+    var button_b = bool(latest_data.get("button_b", false))
 
-	# Przytrzymanie B rozpoczyna przygotowanie rzutu.
-	if button_b and not button_b_previous:
-		swing_armed = false
-		swing_peak = 0.0
-		swing_peak_axes = Vector3.ZERO
-		prepared_hook_amount = calculate_hook_amount()
-		print("B PRESSED - THROW PREPARATION")
-		print("Prepared hook: ", prepared_hook_amount)
+    # Przytrzymanie B rozpoczyna przygotowanie rzutu.
+    if button_b and not button_b_previous:
+        swing_armed = false
+        swing_peak = 0.0
+        swing_peak_axes = Vector3.ZERO
+        prepared_hook_amount = calculate_hook_amount()
+        print("B PRESSED - THROW PREPARATION")
+        print("Prepared hook: ", prepared_hook_amount)
 
-	if button_b:
-		# Use all three gyroscope axes so the swing is detected regardless
-		# of how the phone rotates in the user's hand.
-		var gyro_delta = Vector3(
-			float(latest_data.get("gyro_pitch", 0.0)) - NEUTRAL_GYRO_PITCH,
-			float(latest_data.get("gyro_roll", 0.0)) - NEUTRAL_GYRO_ROLL,
-			float(latest_data.get("gyro_yaw", 0.0)) - NEUTRAL_GYRO_YAW
-		)
-		var swing_value = gyro_delta.length()
+    if button_b:
+        # Use all three gyroscope axes so the swing is detected regardless
+        # of how the phone rotates in the user's hand.
+        var gyro_delta = Vector3(
+            float(latest_data.get("gyro_pitch", 0.0)) - NEUTRAL_GYRO_PITCH,
+            float(latest_data.get("gyro_roll", 0.0)) - NEUTRAL_GYRO_ROLL,
+            float(latest_data.get("gyro_yaw", 0.0)) - NEUTRAL_GYRO_YAW
+        )
+        var swing_value = gyro_delta.length()
 
-		if swing_value > swing_peak:
-			swing_peak = swing_value
-			swing_peak_axes = gyro_delta
+        if swing_value > swing_peak:
+            swing_peak = swing_value
+            swing_peak_axes = gyro_delta
 
-		if not swing_armed and swing_peak >= swing_threshold:
-			swing_armed = true
-			print("SWING DETECTED! Peak: ", swing_peak)
+        if not swing_armed and swing_peak >= swing_threshold:
+            swing_armed = true
+            print("SWING DETECTED! Peak: ", swing_peak)
 
-	# Puszczenie B wykonuje rzut tylko po wykryciu zamachu.
-	if not button_b and button_b_previous:
-		if swing_armed:
-			var strength_range = maxf(
-				maximum_swing_value - swing_threshold,
-				0.001
-			)
-			var strength = clampf(
-				(swing_peak - swing_threshold) / strength_range,
-				minimum_throw_strength,
-				1.0
-			)
+    # Puszczenie B wykonuje rzut tylko po wykryciu zamachu.
+    if not button_b and button_b_previous:
+        if swing_armed:
+            var strength_range = maxf(
+                maximum_swing_value - swing_threshold,
+                0.001
+            )
+            var strength = clampf(
+                (swing_peak - swing_threshold) / strength_range,
+                minimum_throw_strength,
+                1.0
+            )
 
-			print("THROW RELEASED")
-			print("Swing peak: ", swing_peak)
-			print("Swing peak axes (pitch, roll, yaw): ", swing_peak_axes)
-			print("Swing strength: ", strength)
-			print("Hook amount: ", prepared_hook_amount)
-			throw_requested.emit(strength, prepared_hook_amount)
-		else:
-			print("B RELEASED - NO VALID SWING. Peak: ", swing_peak)
+            print("THROW RELEASED")
+            print("Swing peak: ", swing_peak)
+            print("Swing peak axes (pitch, roll, yaw): ", swing_peak_axes)
+            print("Swing strength: ", strength)
+            print("Hook amount: ", prepared_hook_amount)
+            throw_requested.emit(strength, prepared_hook_amount)
+        else:
+            print("B RELEASED - NO VALID SWING. Peak: ", swing_peak)
 
-		reset_swing_state()
+        reset_swing_state()
 
-	button_b_previous = button_b
+    button_b_previous = button_b
 
 
 func calculate_hook_amount() -> float:
-	# Natural phone position is the former maximum-right pose (about +90 degrees).
-	# Hook is measured relative to that fixed reference angle.
-	var acc_x = float(latest_data.get("acc_x", -1.0))
-	var acc_y = float(latest_data.get("acc_y", 0.0))
-	var measured_angle = rad_to_deg(atan2(-acc_y, -acc_x))
-	var tilt_angle = wrapf(measured_angle - neutral_tilt_angle_degrees, -180.0, 180.0)
-	var absolute_angle = absf(tilt_angle)
+    # Natural phone position is the former maximum-right pose (about +90 degrees).
+    # Hook is measured relative to that fixed reference angle.
+    var acc_x = float(latest_data.get("acc_x", -1.0))
+    var acc_y = float(latest_data.get("acc_y", 0.0))
+    var measured_angle = rad_to_deg(atan2(-acc_y, -acc_x))
+    var tilt_angle = wrapf(measured_angle - neutral_tilt_angle_degrees, -180.0, 180.0)
+    var absolute_angle = absf(tilt_angle)
 
-	if absolute_angle <= tilt_dead_zone_degrees:
-		return 0.0
+    if absolute_angle <= tilt_dead_zone_degrees:
+        return 0.0
 
-	var usable_angle = minf(absolute_angle, maximum_hook_tilt_degrees)
-	var normalized = inverse_lerp(
-		tilt_dead_zone_degrees,
-		maximum_hook_tilt_degrees,
-		usable_angle
-	)
-	return signf(tilt_angle) * clampf(normalized, 0.0, 1.0)
+    var usable_angle = minf(absolute_angle, maximum_hook_tilt_degrees)
+    var normalized = inverse_lerp(
+        tilt_dead_zone_degrees,
+        maximum_hook_tilt_degrees,
+        usable_angle
+    )
+    return signf(tilt_angle) * clampf(normalized, 0.0, 1.0)
 
 
 func reset_swing_state():
-	swing_armed = false
-	swing_peak = 0.0
-	swing_peak_axes = Vector3.ZERO
-	prepared_hook_amount = 0.0
-	button_b_previous = false
+    swing_armed = false
+    swing_peak = 0.0
+    swing_peak_axes = Vector3.ZERO
+    prepared_hook_amount = 0.0
+    button_b_previous = false
 
 
 func reset_dpad_state():
-	left_previous = false
-	right_previous = false
-	left_release_time = 0.0
-	right_release_time = 0.0
-	left_hold_time = 0.0
-	right_hold_time = 0.0
-	left_repeat_time = 0.0
-	right_repeat_time = 0.0
+    button_a_previous = false
+    left_previous = false
+    right_previous = false
+    left_release_time = 0.0
+    right_release_time = 0.0
+    left_hold_time = 0.0
+    right_hold_time = 0.0
+    left_repeat_time = 0.0
+    right_repeat_time = 0.0
 
 
 func get_controller_data() -> Dictionary:
-	return latest_data
+    return latest_data
 
 
 func disconnect_from_phone():
-	if dsu_controller != null and socket_initialized:
-		dsu_controller.disconnect_from_phone()
+    if dsu_controller != null and socket_initialized:
+        dsu_controller.disconnect_from_phone()
 
-	socket_initialized = false
-	connected = false
-	latest_data.clear()
+    socket_initialized = false
+    connected = false
+    latest_data.clear()
 
-	reset_swing_state()
-	reset_dpad_state()
+    set_aim_mode(false)
+    reset_swing_state()
+    reset_dpad_state()
 
-	controller_disconnected.emit()
-	print("DSU disconnected")
+    controller_disconnected.emit()
+    print("DSU disconnected")

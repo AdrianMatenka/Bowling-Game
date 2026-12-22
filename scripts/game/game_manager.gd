@@ -14,10 +14,14 @@ enum GameState {
 
 @export_group("Controller")
 @export var dpad_movement_step: float = 0.05
+@export var aim_angle_step_degrees: float = 0.1
+@export var maximum_aim_angle_degrees: float = 3.0
+@export var lane_half_width_for_aim: float = 0.49
 
 @onready var ball = $"../BowlingBall"
 @onready var pin_formation = $"../PinFormation"
 @onready var bowling_controller = $"../BowlingController"
+@onready var aim_indicator = $"../AimIndicator"
 
 var game_state: GameState = GameState.READY
 
@@ -28,6 +32,8 @@ var pins_before_throw: int = 10
 var throw_elapsed_time: float = 0.0
 var time_since_ball_reached_pin_deck: float = 0.0
 var ball_reached_pin_deck: bool = false
+
+var prepared_aim_angle_degrees: float = 0.0
 
 var score = BowlingScore.new()
 
@@ -40,6 +46,14 @@ func _ready():
         _on_position_adjusted
     )
 
+    bowling_controller.aim_mode_changed.connect(
+        _on_aim_mode_changed
+    )
+
+    bowling_controller.aim_adjusted.connect(
+        _on_aim_adjusted
+    )
+
     bowling_controller.throw_requested.connect(
         _on_throw_requested
     )
@@ -47,6 +61,10 @@ func _ready():
     ball.manual_reset_requested.connect(
         _on_manual_ball_reset_requested
     )
+
+    ball.aim_angle_radians = deg_to_rad(prepared_aim_angle_degrees)
+    aim_indicator.set_aim_angle(ball.aim_angle_radians)
+    aim_indicator.set_aiming(false)
 
     print("============================")
     print("BOWLING GAME STARTED")
@@ -72,6 +90,9 @@ func _physics_process(delta):
 
 func check_for_launch():
     if ball.has_launched:
+        bowling_controller.set_aim_mode(false)
+        aim_indicator.set_aiming(false)
+
         game_state = GameState.ROLLING
         reset_throw_tracking()
 
@@ -308,6 +329,48 @@ func _on_position_adjusted(direction: int):
     print("Ball position X: ", ball.position.x)
 
 
+func _on_aim_mode_changed(enabled: bool):
+    if enabled and (game_state != GameState.READY or ball.has_launched):
+        bowling_controller.set_aim_mode(false)
+        return
+
+    aim_indicator.set_aiming(enabled)
+
+    if enabled:
+        aim_indicator.set_aim_angle(ball.aim_angle_radians)
+
+
+func _on_aim_adjusted(direction: int):
+    if game_state != GameState.READY or ball.has_launched:
+        return
+
+    var distance_to_pins = maxf(
+        absf(ball.global_position.z - pin_formation.global_position.z),
+        1.0
+    )
+
+    # Keep the projected aiming line inside the playable lane.
+    var maximum_left_angle = minf(
+        maximum_aim_angle_degrees,
+        rad_to_deg(atan2(lane_half_width_for_aim + ball.global_position.x, distance_to_pins))
+    )
+    var maximum_right_angle = minf(
+        maximum_aim_angle_degrees,
+        rad_to_deg(atan2(lane_half_width_for_aim - ball.global_position.x, distance_to_pins))
+    )
+
+    prepared_aim_angle_degrees = clampf(
+        prepared_aim_angle_degrees + direction * aim_angle_step_degrees,
+        -maximum_left_angle,
+        maximum_right_angle
+    )
+
+    ball.aim_angle_radians = deg_to_rad(prepared_aim_angle_degrees)
+    aim_indicator.set_aim_angle(ball.aim_angle_radians)
+
+    print("Aim angle: ", prepared_aim_angle_degrees, " degrees")
+
+
 func _on_throw_requested(strength: float, hook: float):
     if game_state != GameState.READY:
         print("Throw ignored: game is not ready.")
@@ -317,13 +380,19 @@ func _on_throw_requested(strength: float, hook: float):
         print("Throw ignored: ball is already launched.")
         return
 
+    bowling_controller.set_aim_mode(false)
+
     print("Phone throw strength: ", strength)
     print("Phone hook amount: ", hook)
+    print("Aim angle: ", prepared_aim_angle_degrees, " degrees")
 
     ball.launch(strength, hook)
 
 
 func _on_manual_ball_reset_requested():
+    bowling_controller.set_aim_mode(false)
+    aim_indicator.set_aiming(false)
+
     if game_state == GameState.ROLLING:
         game_state = GameState.READY
         reset_throw_tracking()

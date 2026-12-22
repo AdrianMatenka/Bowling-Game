@@ -10,6 +10,7 @@ signal manual_reset_requested
 var spawn_position: Vector3
 var has_launched: bool = false
 var hook_amount: float = 0.0
+var aim_angle_radians: float = 0.0
 
 
 func _ready() -> void:
@@ -64,12 +65,25 @@ func launch(strength: float = 1.0, hook: float = 0.0) -> void:
     freeze = false
     sleeping = false
 
-    # Launch directly from the ball's current world position.
-    # No camera-relative repositioning or hand-to-lane transition.
-    var final_impulse := launch_impulse * clampf(strength, 0.0, 1.0)
-    apply_central_impulse(Vector3(0.0, 0.0, -final_impulse))
+    # The selected aim angle rotates the initial launch direction around Y.
+    var launch_direction := Vector3(
+        sin(aim_angle_radians),
+        0.0,
+        -cos(aim_angle_radians)
+    ).normalized()
 
-    print("Ball launched! Impulse: ", final_impulse, " | Hook: ", hook_amount)
+    var final_impulse := launch_impulse * clampf(strength, 0.0, 1.0)
+    apply_central_impulse(launch_direction * final_impulse)
+
+    print(
+        "Ball launched! Impulse: ",
+        final_impulse,
+        " | Hook: ",
+        hook_amount,
+        " | Aim angle: ",
+        rad_to_deg(aim_angle_radians),
+        " degrees"
+    )
 
 
 func reset_ball() -> void:
