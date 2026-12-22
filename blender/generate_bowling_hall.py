@@ -287,9 +287,17 @@ def make_wall_art_panel(x, y, z, facing, frame_mat, panel_mat, accent_mat, title
     cube("Wall_Poster_Frame", (x, y, z), (0.12, 2.25, 1.45), frame_mat, 0.045)
     surface_x = x + (0.075 if facing == "left" else -0.075)
     cube("Wall_Poster_Surface", (surface_x, y, z), (0.025, 2.08, 1.28), panel_mat, 0.018)
-    # Colored graphic bands and a simple pin/ball motif.
-    for offset, mat in ((-0.42, accent_mat), (0.42, title_mat)):
-        cube("Poster_Graphic_Band", (surface_x + (0.018 if facing == "left" else -0.018), y + offset, z), (0.012, 1.82, 0.045), mat, 0.008)
+    # Subtle accent strips sit on the top and bottom edges of the poster.
+    # They must not run through the title or subtitle.
+    accent_x = surface_x + (0.018 if facing == "left" else -0.018)
+    for z_offset, mat in ((-0.54, accent_mat), (0.54, title_mat)):
+        cube(
+            "Poster_Graphic_Band",
+            (accent_x, y, z + z_offset),
+            (0.012, 1.78, 0.022),
+            mat,
+            0.008,
+        )
     # Text faces into the room and remains readable after the hall's
     # 180-degree scene rotation in Godot.
     if facing == "left":
@@ -346,7 +354,7 @@ def main():
     approach_width = 11.8
     cube(
         "Approach_Floor",
-        (0, 11.15, 0.155),
+        (0, 11.25, 0.155),
         (approach_width, APPROACH_LENGTH, 0.11),
         approach,
         0.025,
