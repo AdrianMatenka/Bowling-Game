@@ -276,7 +276,7 @@ def main():
                     # Rotate the complete four-row formation 180 degrees around Z.
                     # The single-pin apex is placed 0.5 m before the far end of the lane.
                     px = x - (col - row / 2) * 0.28
-                    py = 8.54 - row * 0.28
+                    py = -8.54 + row * 0.28
                     make_pin("Static_Pin_Lane_%02d" % (i + 1), (px, py, 0.215), white, red)
 
         # Low separators run BETWEEN the lanes, alongside the gutters.
