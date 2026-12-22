@@ -53,6 +53,136 @@ def material(name, color, roughness=0.5, metallic=0.0, emission=None, emission_s
             strength.default_value = emission_strength
     return m
 
+
+def get_principled(mat):
+    return next((node for node in mat.node_tree.nodes if node.bl_idname == "ShaderNodeBsdfPrincipled"), None)
+
+
+def set_shader_value(shader, names, value):
+    for name in names:
+        socket = shader.inputs.get(name)
+        if socket is not None:
+            socket.default_value = value
+            return
+
+
+def add_noise_finish(mat, noise_scale=80.0, bump_strength=0.12, bump_distance=0.008,
+                     roughness_range=None, color_range=None, detail=3.0):
+    """Add subtle micro-surface detail while preserving the material's base color fallback."""
+    nodes = mat.node_tree.nodes
+    links = mat.node_tree.links
+    shader = get_principled(mat)
+    if shader is None:
+        return
+
+    texcoord = nodes.new("ShaderNodeTexCoord")
+    texcoord.location = (-760, 40)
+    noise = nodes.new("ShaderNodeTexNoise")
+    noise.location = (-540, 40)
+    noise.inputs["Scale"].default_value = noise_scale
+    noise.inputs["Detail"].default_value = detail
+    noise.inputs["Roughness"].default_value = 0.68
+    links.new(texcoord.outputs["Generated"], noise.inputs["Vector"])
+
+    if color_range:
+        ramp = nodes.new("ShaderNodeValToRGB")
+        ramp.location = (-270, 180)
+        ramp.color_ramp.elements[0].position = 0.18
+        ramp.color_ramp.elements[0].color = (*color_range[0], 1.0)
+        ramp.color_ramp.elements[1].position = 0.82
+        ramp.color_ramp.elements[1].color = (*color_range[1], 1.0)
+        links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
+        links.new(ramp.outputs["Color"], shader.inputs["Base Color"])
+
+    if roughness_range:
+        rough_map = nodes.new("ShaderNodeMapRange")
+        rough_map.location = (-270, -40)
+        rough_map.inputs["From Min"].default_value = 0.0
+        rough_map.inputs["From Max"].default_value = 1.0
+        rough_map.inputs["To Min"].default_value = roughness_range[0]
+        rough_map.inputs["To Max"].default_value = roughness_range[1]
+        links.new(noise.outputs["Fac"], rough_map.inputs["Value"])
+        links.new(rough_map.outputs["Result"], shader.inputs["Roughness"])
+
+    if bump_strength > 0.0 and bump_distance > 0.0:
+        bump = nodes.new("ShaderNodeBump")
+        bump.location = (-30, -220)
+        bump.inputs["Strength"].default_value = bump_strength
+        bump.inputs["Distance"].default_value = bump_distance
+        links.new(noise.outputs["Fac"], bump.inputs["Height"])
+        links.new(bump.outputs["Normal"], shader.inputs["Normal"])
+
+
+def add_wood_grain(mat, tones, roughness_range=(0.22, 0.31)):
+    """Create long, restrained maple grain running in the direction of the lane."""
+    nodes = mat.node_tree.nodes
+    links = mat.node_tree.links
+    shader = get_principled(mat)
+    if shader is None:
+        return
+
+    texcoord = nodes.new("ShaderNodeTexCoord")
+    texcoord.location = (-900, 100)
+    mapping = nodes.new("ShaderNodeMapping")
+    mapping.location = (-700, 100)
+    mapping.inputs["Scale"].default_value = (2.4, 0.24, 1.0)
+    links.new(texcoord.outputs["Generated"], mapping.inputs["Vector"])
+
+    wave = nodes.new("ShaderNodeTexWave")
+    wave.location = (-470, 160)
+    wave.wave_type = "BANDS"
+    wave.bands_direction = "X"
+    wave.inputs["Scale"].default_value = 15.0
+    wave.inputs["Distortion"].default_value = 3.2
+    wave.inputs["Detail"].default_value = 2.0
+    wave.inputs["Detail Scale"].default_value = 1.6
+    wave.inputs["Detail Roughness"].default_value = 0.65
+    links.new(mapping.outputs["Vector"], wave.inputs["Vector"])
+
+    ramp = nodes.new("ShaderNodeValToRGB")
+    ramp.location = (-220, 180)
+    ramp.color_ramp.elements[0].position = 0.12
+    ramp.color_ramp.elements[0].color = (*tones[0], 1.0)
+    mid = ramp.color_ramp.elements.new(0.48)
+    mid.color = (*tones[1], 1.0)
+    ramp.color_ramp.elements[1].position = 0.88
+    ramp.color_ramp.elements[1].color = (*tones[2], 1.0)
+    ramp.color_ramp.interpolation = "EASE"
+    links.new(wave.outputs["Fac"], ramp.inputs["Fac"])
+    links.new(ramp.outputs["Color"], shader.inputs["Base Color"])
+
+    fine_noise = nodes.new("ShaderNodeTexNoise")
+    fine_noise.location = (-470, -160)
+    fine_noise.inputs["Scale"].default_value = 115.0
+    fine_noise.inputs["Detail"].default_value = 2.0
+    fine_noise.inputs["Roughness"].default_value = 0.62
+    links.new(mapping.outputs["Vector"], fine_noise.inputs["Vector"])
+
+    bump = nodes.new("ShaderNodeBump")
+    bump.location = (-190, -170)
+    bump.inputs["Strength"].default_value = 0.10
+    bump.inputs["Distance"].default_value = 0.006
+    links.new(fine_noise.outputs["Fac"], bump.inputs["Height"])
+    links.new(bump.outputs["Normal"], shader.inputs["Normal"])
+
+    rough_map = nodes.new("ShaderNodeMapRange")
+    rough_map.location = (-190, -370)
+    rough_map.inputs["From Min"].default_value = 0.0
+    rough_map.inputs["From Max"].default_value = 1.0
+    rough_map.inputs["To Min"].default_value = roughness_range[0]
+    rough_map.inputs["To Max"].default_value = roughness_range[1]
+    links.new(fine_noise.outputs["Fac"], rough_map.inputs["Value"])
+    links.new(rough_map.outputs["Result"], shader.inputs["Roughness"])
+
+
+def add_coat(mat, weight=0.28, roughness=0.18):
+    shader = get_principled(mat)
+    if shader is None:
+        return
+    set_shader_value(shader, ("Coat Weight", "Clearcoat"), weight)
+    set_shader_value(shader, ("Coat Roughness", "Clearcoat Roughness"), roughness)
+
+
 def cube(name, loc, scale, mat, bevel=0.0):
     bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
     o = bpy.context.object
@@ -317,27 +447,59 @@ def main():
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
 
-    wood = material("Lane | honey maple", (0.48, 0.255, 0.105), 0.27)
-    approach = material("Approach | maple satin", (0.56, 0.33, 0.16), 0.34)
-    gutter = material("Gutters | brushed graphite", (0.055, 0.065, 0.075), 0.30, 0.72)
-    dark = material("Structure | charcoal", (0.025, 0.032, 0.043), 0.48, 0.25)
-    metal = material("Structure | satin steel", (0.28, 0.31, 0.34), 0.28, 0.78)
-    floor = material("Floor | warm dark carpet", (0.075, 0.055, 0.052), 0.92)
-    wall = material("Walls | warm neutral", (0.48, 0.45, 0.40), 0.82)
-    brick = material("Columns | muted brick", (0.30, 0.105, 0.065), 0.86)
-    ceiling = material("Ceiling | midnight charcoal", (0.018, 0.021, 0.029), 0.92)
-    white = material("Pins | ivory", (0.90, 0.89, 0.82), 0.24)
-    red = material("Pins | red bands", (0.72, 0.018, 0.025), 0.25)
-    screen = material("Displays | black glass", (0.004, 0.009, 0.016), 0.16, 0.25)
-    cyan = material("Displays | cyan graphics", (0.01, 0.48, 0.72), 0.25, 0.0, (0.01, 0.55, 0.95), 2.5)
-    pink = material("Displays | magenta graphics", (0.72, 0.015, 0.18), 0.28, 0.0, (0.9, 0.01, 0.16), 1.8)
+    # Premium bowling palette: warm maple, graphite, satin steel and restrained neon.
+    wood = material("Lane | premium honey maple", (0.48, 0.255, 0.105), 0.25)
+    add_wood_grain(
+        wood,
+        ((0.29, 0.13, 0.052), (0.46, 0.245, 0.095), (0.61, 0.36, 0.16)),
+        (0.20, 0.30),
+    )
+
+    approach = material("Approach | satin maple", (0.52, 0.30, 0.135), 0.33)
+    add_wood_grain(
+        approach,
+        ((0.34, 0.16, 0.065), (0.49, 0.27, 0.11), (0.63, 0.38, 0.18)),
+        (0.29, 0.39),
+    )
+
+    gutter = material("Gutters | brushed graphite", (0.055, 0.065, 0.075), 0.30, 0.78)
+    add_noise_finish(gutter, 185.0, 0.16, 0.009, (0.26, 0.36))
+    dark = material("Structure | textured charcoal powder coat", (0.025, 0.032, 0.043), 0.48, 0.25)
+    add_noise_finish(dark, 95.0, 0.13, 0.006, (0.40, 0.54),
+                     ((0.018, 0.023, 0.031), (0.042, 0.052, 0.067)))
+    metal = material("Structure | brushed satin steel", (0.28, 0.31, 0.34), 0.28, 0.82)
+    add_noise_finish(metal, 210.0, 0.20, 0.010, (0.22, 0.34),
+                     ((0.19, 0.22, 0.25), (0.36, 0.39, 0.42)))
+    floor = material("Floor | graphite woven carpet", (0.075, 0.055, 0.052), 0.92)
+    add_noise_finish(floor, 260.0, 0.24, 0.018, (0.84, 0.98),
+                     ((0.035, 0.030, 0.031), (0.095, 0.070, 0.066)))
+    wall = material("Walls | warm fine plaster", (0.48, 0.45, 0.40), 0.82)
+    add_noise_finish(wall, 38.0, 0.12, 0.010, (0.76, 0.90),
+                     ((0.39, 0.37, 0.33), (0.53, 0.49, 0.43)))
+    brick = material("Columns | warm textured brick", (0.30, 0.105, 0.065), 0.86)
+    add_noise_finish(brick, 24.0, 0.26, 0.022, (0.78, 0.94),
+                     ((0.20, 0.065, 0.042), (0.38, 0.15, 0.095)))
+    ceiling = material("Ceiling | midnight acoustic panels", (0.018, 0.021, 0.029), 0.92)
+    add_noise_finish(ceiling, 68.0, 0.16, 0.012, (0.82, 0.96),
+                     ((0.012, 0.015, 0.022), (0.030, 0.035, 0.047)))
+    white = material("Pins | polished ivory resin", (0.90, 0.89, 0.82), 0.22)
+    add_noise_finish(white, 145.0, 0.025, 0.0015, (0.18, 0.25))
+    add_coat(white, 0.22, 0.16)
+    red = material("Pins | glossy red enamel", (0.72, 0.018, 0.025), 0.20)
+    add_coat(red, 0.30, 0.13)
+    screen = material("Displays | smoked black glass", (0.004, 0.009, 0.016), 0.12, 0.30)
+    add_coat(screen, 0.62, 0.10)
+    cyan = material("Displays | cyan LED", (0.01, 0.48, 0.72), 0.25, 0.0, (0.01, 0.55, 0.95), 2.5)
+    pink = material("Displays | magenta LED", (0.72, 0.015, 0.18), 0.28, 0.0, (0.9, 0.01, 0.16), 1.8)
     ball_mats = [
-        material("Ball | cobalt", (0.015, 0.06, 0.62), 0.16, 0.12),
-        material("Ball | ruby", (0.62, 0.018, 0.035), 0.19, 0.08),
-        material("Ball | amber", (0.68, 0.30, 0.035), 0.2, 0.08),
-        material("Ball | emerald", (0.025, 0.28, 0.11), 0.2, 0.08),
-        material("Ball | plum", (0.30, 0.035, 0.20), 0.2, 0.08),
+        material("Ball | cobalt high gloss", (0.015, 0.06, 0.62), 0.13, 0.10),
+        material("Ball | ruby high gloss", (0.62, 0.018, 0.035), 0.14, 0.08),
+        material("Ball | amber high gloss", (0.68, 0.30, 0.035), 0.15, 0.08),
+        material("Ball | emerald high gloss", (0.025, 0.28, 0.11), 0.15, 0.08),
+        material("Ball | plum high gloss", (0.30, 0.035, 0.20), 0.15, 0.08),
     ]
+    for ball_mat in ball_mats:
+        add_coat(ball_mat, 0.42, 0.12)
 
     # Architectural shell.
     cube("Hall_Floor", (0, 0, -0.22), (ROOM_WIDTH, ROOM_LENGTH, 0.42), floor, 0.08)
@@ -446,10 +608,12 @@ def main():
 
 
     # Recessed ceiling light housings are geometry only; real lighting is added in Godot.
+    diffuser = material("Lighting | frosted opal diffuser", (0.78, 0.82, 0.84), 0.28, 0.0,
+                        (0.72, 0.82, 1.0), 1.2)
     for y in (-9.0, -4.0, 1.0, 6.0, 11.0):
         for x in (-4.2, -1.4, 1.4, 4.2):
             cube("Ceiling_Light_Housing", (x, y, 5.015), (1.15, 0.62, 0.045), metal, 0.035)
-            cube("Ceiling_Light_Diffuser", (x, y, 4.985), (1.02, 0.49, 0.018), material("Light diffuser", (0.78, 0.82, 0.84), 0.25, 0.0, (0.72, 0.82, 1.0), 1.2), 0.025)
+            cube("Ceiling_Light_Diffuser", (x, y, 4.985), (1.02, 0.49, 0.018), diffuser, 0.025)
 
     # Organize the generated scene and save editable + runtime versions.
     bpy.ops.object.select_all(action="SELECT")
