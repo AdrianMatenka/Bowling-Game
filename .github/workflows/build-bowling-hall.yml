@@ -33,17 +33,38 @@ jobs:
       - name: Generate the editable Blender scene and Godot export
         run: blender --background --python blender/generate_bowling_hall.py
 
-      - name: Commit regenerated model files
+      - name: Upload regenerated Blender files without replacing other commits
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/models/bowling_hall.blend assets/models/bowling_hall.glb
-          if git diff --cached --quiet; then
-            echo "Generated model files are already up to date."
-            exit 0
-          fi
-          git commit -m "Regenerate bowling hall Blender assets"
-          # Preserve any commits pushed while Blender was generating the scene.
-          git fetch origin development
-          git rebase origin/development
-          git push origin HEAD:development
+          set -euo pipefail
+          for path in assets/models/bowling_hall.blend assets/models/bowling_hall.glb; do
+            endpoint="repos/${GITHUB_REPOSITORY}/contents/${path}"
+            local_sha="$(git hash-object "${path}")"
+            remote_sha="$(gh api "${endpoint}?ref=development" --jq .sha)"
+            if [ "${local_sha}" = "${remote_sha}" ]; then
+              echo "${path} is already up to date."
+              continue
+            fi
+
+            uploaded=false
+            for attempt in 1 2 3; do
+              remote_sha="$(gh api "${endpoint}?ref=development" --jq .sha)"
+              encoded="$(base64 --wrap=0 "${path}")"
+              if gh api --method PUT "${endpoint}" \
+                -f message="Regenerate bowling hall Blender assets" \
+                -f content="${encoded}" \
+                -f sha="${remote_sha}" \
+                -f branch="development"; then
+                uploaded=true
+                break
+              fi
+              echo "Upload race on ${path}; retry ${attempt}/3."
+              sleep 2
+            done
+
+            if [ "${uploaded}" != "true" ]; then
+              echo "Failed to upload ${path} after retries."
+              exit 1
+            fi
+          done
