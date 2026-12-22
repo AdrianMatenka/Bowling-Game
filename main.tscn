@@ -7,8 +7,8 @@
 [ext_resource type="Script" uid="uid://c2lllcr004r1q" path="res://scripts/game/game_manager.gd" id="6_7mycd"]
 [ext_resource type="Script" uid="uid://c7hgvg4swwj3c" path="res://scripts/game/bowling_controller.gd" id="7_272bh"]
 [ext_resource type="PackedScene" path="res://scenes/bowling/ball_pit.tscn" id="8_pit"]
-[ext_resource type="PackedScene" path="res://assets/models/bowling_hall.glb" id="9_hall"]
-[ext_resource type="Script" path="res://scripts/game/bowling_camera.gd" id="10_camera"]
+[ext_resource type="PackedScene" uid="uid://dc64l8bb08baf" path="res://assets/models/bowling_hall.glb" id="9_hall"]
+[ext_resource type="Script" uid="uid://by5op4morshvk" path="res://scripts/game/bowling_camera.gd" id="10_camera"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_ig7tw"]
 size = Vector3(20, 0.5, 28)
@@ -19,15 +19,16 @@ size = Vector3(20, 0.5, 28)
 [node name="Game" type="Node3D" unique_id=1137582630]
 
 [node name="MainCamera" type="Camera3D" parent="." unique_id=1021229414]
-script = ExtResource("10_camera")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -8)
 fov = 70.0
+script = ExtResource("10_camera")
 
 [node name="MainLight" type="DirectionalLight3D" parent="." unique_id=605773608]
 transform = Transform3D(0.8660254, 0.35355338, -0.35355338, 0, 0.70710677, 0.70710677, 0.5, -0.6123724, 0.6123724, 0, 0, 0)
 light_energy = 2.0
 
-[node name="BowlingHall" parent="." instance=ExtResource("9_hall")]
-rotation = Vector3(0, 3.1415927, 0)
+[node name="BowlingHall" parent="." unique_id=1709690657 instance=ExtResource("9_hall")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, -0.209)
 
 [node name="Ground" type="StaticBody3D" parent="." unique_id=1331820871]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 5)
@@ -43,7 +44,7 @@ mesh = SubResource("BoxMesh_ig7tw")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.11, 0)
 
 [node name="BowlingBall" parent="." unique_id=88402058 instance=ExtResource("3_h2yge")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.32, 10.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 10.5)
 linear_damp = 0.02
 
 [node name="BallPit" parent="." unique_id=726238098 instance=ExtResource("8_pit")]
