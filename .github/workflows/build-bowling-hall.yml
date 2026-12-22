@@ -61,22 +61,22 @@ jobs:
             for attempt in 1 2 3; do
               remote_sha="$(gh api "${endpoint}?ref=development" --jq .sha)"
               python3 - "${path}" "${remote_sha}" <<'PY'
-import base64
-import json
-import sys
+          import base64
+          import json
+          import sys
 
-file_path, blob_sha = sys.argv[1], sys.argv[2]
-with open(file_path, "rb") as source:
-    encoded = base64.b64encode(source.read()).decode("ascii")
-payload = {
-    "message": "Regenerate bowling hall Blender assets",
-    "content": encoded,
-    "sha": blob_sha,
-    "branch": "development",
-}
-with open("/tmp/bowling-contents-payload.json", "w", encoding="utf-8") as target:
-    json.dump(payload, target)
-PY
+          file_path, blob_sha = sys.argv[1], sys.argv[2]
+          with open(file_path, "rb") as source:
+              encoded = base64.b64encode(source.read()).decode("ascii")
+          payload = {
+              "message": "Regenerate bowling hall Blender assets",
+              "content": encoded,
+              "sha": blob_sha,
+              "branch": "development",
+          }
+          with open("/tmp/bowling-contents-payload.json", "w", encoding="utf-8") as target:
+              json.dump(payload, target)
+          PY
               if gh api --method PUT "${endpoint}" --input /tmp/bowling-contents-payload.json; then
                 uploaded=true
                 break
