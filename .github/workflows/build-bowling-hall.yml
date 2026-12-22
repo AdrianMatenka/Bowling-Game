@@ -33,6 +33,16 @@ jobs:
       - name: Generate the editable Blender scene and Godot export
         run: blender --background --python blender/generate_bowling_hall.py
 
+      - name: Attach generated Blender files to this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: bowling-hall-blender-assets
+          path: |
+            assets/models/bowling_hall.blend
+            assets/models/bowling_hall.glb
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload regenerated Blender files without replacing other commits
         env:
           GH_TOKEN: ${{ github.token }}
