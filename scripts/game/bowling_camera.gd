@@ -14,13 +14,16 @@ extends Camera3D
 @export_range(0.1, 5.0, 0.1) var zoom_out_duration: float = 0.8
 
 var _ball: Node3D
+var _pin_formation: Node3D
 var _camera_z_position: float
 var _shot_camera_active: bool = false
+var _locked_camera_x: float
 var _camera_tween: Tween
 
 
 func _ready() -> void:
     _ball = get_node("../BowlingBall") as Node3D
+    _pin_formation = get_node("../PinFormation") as Node3D
     _camera_z_position = _ball.global_position.z + camera_distance_behind_ball
 
     _update_lateral_position()
@@ -32,19 +35,22 @@ func _process(_delta: float) -> void:
     if not is_instance_valid(_ball):
         return
 
-    # Follow the ball one-to-one on X. Its own position remains controlled
-    # by the D-pad; the camera simply preserves the same relative offset.
-    _update_lateral_position()
-
     var ball_is_launched := bool(_ball.get("has_launched"))
 
     if ball_is_launched and not _shot_camera_active:
         _shot_camera_active = true
+        _locked_camera_x = _ball.global_position.x + camera_lateral_offset
         _animate_fov(zoom_fov, zoom_in_duration)
 
     elif not ball_is_launched and _shot_camera_active:
         _shot_camera_active = false
         _animate_fov(starting_fov, zoom_out_duration)
+
+    if _shot_camera_active:
+        global_position.x = _locked_camera_x
+        _look_at_front_pin()
+    else:
+        _update_lateral_position()
 
 
 func _update_lateral_position() -> void:
@@ -57,6 +63,23 @@ func _update_lateral_position() -> void:
     )
     look_at(
         Vector3(ball_x, focus_height, focus_point_z),
+        Vector3.UP
+    )
+
+
+func _look_at_front_pin() -> void:
+    var target_x := _pin_formation.global_position.x
+    var target_z := focus_point_z
+
+    # PinFormation creates the head pin first (row 0, column 0).
+    if _pin_formation.get_child_count() > 0:
+        var front_pin := _pin_formation.get_child(0) as Node3D
+        if is_instance_valid(front_pin):
+            target_x = front_pin.global_position.x
+            target_z = front_pin.global_position.z
+
+    look_at(
+        Vector3(target_x, focus_height, target_z),
         Vector3.UP
     )
 
