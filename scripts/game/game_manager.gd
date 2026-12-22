@@ -283,13 +283,13 @@ func _on_position_adjusted(direction: int):
     var min_x = -0.45
     var max_x = 0.45
 
-    ball.position.x = clampf(
-        ball.position.x + direction * dpad_movement_step,
+    ball.lane_offset_x = clampf(
+        ball.lane_offset_x + direction * dpad_movement_step,
         min_x,
         max_x
     )
 
-    print("Ball position X: ", ball.position.x)
+    print("Ball release offset X: ", ball.lane_offset_x)
 
 
 func _on_throw_requested(strength: float, hook: float):
