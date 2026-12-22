@@ -4,10 +4,10 @@
 size = Vector3(1.05, 0.2, 22.4)
 
 [sub_resource type="BoxShape3D" id="GutterBottom"]
-size = Vector3(0.11, 0.055, 22.4)
+size = Vector3(0.22, 0.055, 22.4)
 
 [sub_resource type="BoxShape3D" id="GutterSlope"]
-size = Vector3(0.085, 0.055, 22.4)
+size = Vector3(0.1, 0.055, 22.4)
 
 [sub_resource type="BoxShape3D" id="GutterOuterWall"]
 size = Vector3(0.035, 0.18, 22.4)
@@ -24,9 +24,9 @@ albedo_color = Color(0.7254902, 0.50980395, 0.30980393, 1)
 position = Vector3(0, 0, 2.2)
 shape = SubResource("LaneSurface")
 
-; Left gutter: a ball-sized recessed channel with sloped transitions.
+; Left gutter: widened trough, with sloped transitions.
 [node name="LeftGutterBottom" type="CollisionShape3D" parent="."]
-position = Vector3(-0.6425, -0.055, 2.2)
+position = Vector3(-0.675, -0.055, 2.2)
 shape = SubResource("GutterBottom")
 
 [node name="LeftGutterInnerSlope" type="CollisionShape3D" parent="."]
@@ -35,17 +35,17 @@ rotation = Vector3(0, 0, -0.785398)
 shape = SubResource("GutterSlope")
 
 [node name="LeftGutterOuterSlope" type="CollisionShape3D" parent="."]
-position = Vector3(-0.72, -0.025, 2.2)
+position = Vector3(-0.785, -0.025, 2.2)
 rotation = Vector3(0, 0, 0.785398)
 shape = SubResource("GutterSlope")
 
 [node name="LeftGutterOuterWall" type="CollisionShape3D" parent="."]
-position = Vector3(-0.76, 0.015, 2.2)
+position = Vector3(-0.825, 0.015, 2.2)
 shape = SubResource("GutterOuterWall")
 
 ; Right gutter mirrors the left gutter.
 [node name="RightGutterBottom" type="CollisionShape3D" parent="."]
-position = Vector3(0.6425, -0.055, 2.2)
+position = Vector3(0.675, -0.055, 2.2)
 shape = SubResource("GutterBottom")
 
 [node name="RightGutterInnerSlope" type="CollisionShape3D" parent="."]
@@ -54,12 +54,12 @@ rotation = Vector3(0, 0, 0.785398)
 shape = SubResource("GutterSlope")
 
 [node name="RightGutterOuterSlope" type="CollisionShape3D" parent="."]
-position = Vector3(0.72, -0.025, 2.2)
+position = Vector3(0.785, -0.025, 2.2)
 rotation = Vector3(0, 0, -0.785398)
 shape = SubResource("GutterSlope")
 
 [node name="RightGutterOuterWall" type="CollisionShape3D" parent="."]
-position = Vector3(0.76, 0.015, 2.2)
+position = Vector3(0.825, 0.015, 2.2)
 shape = SubResource("GutterOuterWall")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=1989806626]
