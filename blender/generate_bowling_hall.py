@@ -234,10 +234,11 @@ def make_pinsetter_recess(x, lane_number, frame_mat, dark_mat, glow_mat):
 
     # Compact lane number marker above the opening.
     marker_mat = material("Pinsetter | lane marker", (0.10, 0.12, 0.15), 0.36, 0.45)
-    cube("Pinsetter_Lane_Number_Plate", (x, front_y - 0.012, 2.16), (0.34, 0.035, 0.15), marker_mat, 0.018)
+    visible_face_y = front_y + 0.47
+    cube("Pinsetter_Lane_Number_Plate", (x, visible_face_y, 2.16), (0.34, 0.035, 0.15), marker_mat, 0.018)
     make_wall_text(
         "%02d" % lane_number,
-        (x, front_y - 0.034, 2.16),
+        (x, visible_face_y + 0.022, 2.16),
         (1, 0, 0),
         (0, 1, 0),
         0.095,
