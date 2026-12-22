@@ -7,10 +7,10 @@ enum GameState {
     GAME_OVER
 }
 
-@export_group("Physics Detection")
-@export var linear_velocity_threshold: float = 0.12
-@export var angular_velocity_threshold: float = 0.25
-@export var settle_time: float = 0.7
+@export_group("Throw Resolution")
+@export_range(1.0, 30.0, 0.5) var maximum_throw_duration: float = 15.0
+@export_range(0.5, 10.0, 0.1) var delay_after_reaching_pin_deck: float = 3.0
+@export_range(0.0, 1.0, 0.01) var pin_deck_detection_offset: float = 0.2
 
 @export_group("Controller")
 @export var dpad_movement_step: float = 0.05
@@ -25,7 +25,9 @@ var frame_number: int = 1
 var throw_number: int = 1
 
 var pins_before_throw: int = 10
-var stopped_time: float = 0.0
+var throw_elapsed_time: float = 0.0
+var time_since_ball_reached_pin_deck: float = 0.0
+var ball_reached_pin_deck: bool = false
 
 var score = BowlingScore.new()
 
@@ -59,7 +61,7 @@ func _physics_process(delta):
             check_for_launch()
 
         GameState.ROLLING:
-            check_if_objects_stopped(delta)
+            update_throw_resolution(delta)
 
         GameState.RESOLVING:
             pass
@@ -71,43 +73,55 @@ func _physics_process(delta):
 func check_for_launch():
     if ball.has_launched:
         game_state = GameState.ROLLING
-        stopped_time = 0.0
+        reset_throw_tracking()
 
         print("Frame ", frame_number, " | Throw ", throw_number, " started")
 
 
-func check_if_objects_stopped(delta):
-    # Once the ball has nearly stopped, give the pins a short reaction window.
-    # Do not wait for every pin to become fully stationary.
-    if not ball_is_stopped():
-        stopped_time = 0.0
+func reset_throw_tracking():
+    throw_elapsed_time = 0.0
+    time_since_ball_reached_pin_deck = 0.0
+    ball_reached_pin_deck = false
+
+
+func update_throw_resolution(delta: float):
+    throw_elapsed_time += delta
+
+    # The ball has completed the lane when it reaches the pin-deck area.
+    # This is derived from the current pin formation position, not a
+    # hard-coded world-space Z coordinate.
+    var pin_deck_end_z = pin_formation.global_position.z + pin_deck_detection_offset
+
+    if not ball_reached_pin_deck and ball.global_position.z <= pin_deck_end_z:
+        ball_reached_pin_deck = true
+        time_since_ball_reached_pin_deck = 0.0
+        print("Ball reached the pin deck. End-of-lane timer started.")
+    elif ball_reached_pin_deck:
+        time_since_ball_reached_pin_deck += delta
+
+    var standing_pins = pin_formation.get_standing_pins()
+
+    # Condition 1: every pin has been knocked down.
+    if standing_pins == 0:
+        print("Throw ended: all pins knocked down.")
+        resolve_throw()
         return
 
-    stopped_time += delta
-
-    if stopped_time >= settle_time:
+    # Condition 2: hard safety limit, including throws where the ball
+    # never reaches the pin deck (for example, when it enters a gutter).
+    if throw_elapsed_time >= maximum_throw_duration:
+        print("Throw ended: maximum duration reached.")
         resolve_throw()
+        return
 
-
-func ball_is_stopped() -> bool:
-    return (
-        ball.linear_velocity.length() < linear_velocity_threshold
-        and ball.angular_velocity.length() < angular_velocity_threshold
-    )
-
-
-func pins_are_stopped() -> bool:
-    for pin in pin_formation.pins:
-        if not is_instance_valid(pin):
-            continue
-
-        if pin.linear_velocity.length() >= linear_velocity_threshold:
-            return false
-
-        if pin.angular_velocity.length() >= angular_velocity_threshold:
-            return false
-
-    return true
+    # Condition 3: allow three seconds for pin collisions to settle after
+    # the ball reaches the end of the lane, then stop any remaining motion.
+    if (
+        ball_reached_pin_deck
+        and time_since_ball_reached_pin_deck >= delay_after_reaching_pin_deck
+    ):
+        print("Throw ended: end-of-lane delay elapsed.")
+        resolve_throw()
 
 
 func stop_all_objects():
@@ -127,6 +141,8 @@ func stop_all_objects():
 func resolve_throw():
     game_state = GameState.RESOLVING
 
+    # Freeze the remaining motion so the result is deterministic and the
+    # next throw can begin without waiting for physics to stop naturally.
     stop_all_objects()
 
     var standing_pins = pin_formation.get_standing_pins()
@@ -310,5 +326,5 @@ func _on_throw_requested(strength: float, hook: float):
 func _on_manual_ball_reset_requested():
     if game_state == GameState.ROLLING:
         game_state = GameState.READY
-        stopped_time = 0.0
+        reset_throw_tracking()
         print("Throw cancelled. Ball reset. Ready for another throw.")
