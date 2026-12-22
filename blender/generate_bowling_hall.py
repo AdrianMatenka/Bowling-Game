@@ -200,14 +200,14 @@ def detach_procedural_links_for_gltf():
             if socket is None:
                 continue
             for link in list(socket.links):
-                detached.append((link.from_socket, socket))
+                detached.append((mat.node_tree, link.from_socket, socket))
                 mat.node_tree.links.remove(link)
     return detached
 
 
 def restore_procedural_links(detached):
-    for source_socket, target_socket in detached:
-        target_socket.id_data.links.new(source_socket, target_socket)
+    for node_tree, source_socket, target_socket in detached:
+        node_tree.links.new(source_socket, target_socket)
 
 
 def cube(name, loc, scale, mat, bevel=0.0):
