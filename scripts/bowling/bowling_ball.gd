@@ -14,6 +14,7 @@ var spawn_position: Vector3
 var lane_offset_x: float = 0.0
 var has_launched: bool = false
 var hook_amount: float = 0.0
+var _pending_launch_strength: float = 1.0
 var is_releasing: bool = false
 var _launch_tween: Tween
 
@@ -73,6 +74,7 @@ func launch(strength: float = 1.0, hook: float = 0.0) -> void:
     has_launched = true
     is_releasing = true
     hook_amount = clampf(hook, -1.0, 1.0)
+    _pending_launch_strength = clampf(strength, 0.0, 1.0)
     freeze = true
 
     var release_position := spawn_position + Vector3(lane_offset_x, 0.0, 0.0)
@@ -97,7 +99,7 @@ func _finish_launch() -> void:
     freeze = false
     sleeping = false
 
-    var final_impulse := launch_impulse * 1.0
+    var final_impulse := launch_impulse * _pending_launch_strength
     apply_central_impulse(Vector3(0.0, 0.0, -final_impulse))
 
     print("Ball launched! Impulse: ", final_impulse, " | Hook: ", hook_amount)
