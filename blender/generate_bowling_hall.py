@@ -339,15 +339,25 @@ def main():
     cube("Right_Wall", (ROOM_WIDTH / 2, 0, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), wall, 0.04)
     cube("Front_Wall_Lintel", (0, ROOM_LENGTH / 2, ROOM_HEIGHT - 0.35), (ROOM_WIDTH, 0.25, 0.7), wall, 0.04)
 
-    # Seven lanes and their approaches, gutters and end caps.
+    # Seven fixed lanes, plus one continuous, flat wooden approach zone.
+    # The approach is shared across all lanes so there are no metal channels or
+    # raised edge trims where players stand and release the ball.
     lane_centers = [(i - CENTER_LANE) * LANE_PITCH for i in range(LANE_COUNT)]
+    approach_width = 11.8
+    cube(
+        "Approach_Floor",
+        (0, 11.15, 0.155),
+        (approach_width, APPROACH_LENGTH, 0.11),
+        approach,
+        0.025,
+    )
+
     for i, x in enumerate(lane_centers):
         cube("Lane_%02d_Wood" % (i + 1), (x, 0, 0.155), (LANE_WIDTH, LANE_LENGTH, 0.11), wood, 0.018)
-        cube("Lane_%02d_Approach" % (i + 1), (x, 11.15, 0.155), (LANE_WIDTH, APPROACH_LENGTH, 0.11), approach, 0.018)
         for side in (-1, 1):
             gx = x + side * (LANE_WIDTH / 2 + GUTTER_WIDTH / 2)
-            make_gutter("Lane_%02d_Gutter" % (i + 1), gx, -9.0, 9.0, gutter)
-            cube("Approach_Edge_Trim", (gx, 11.15, 0.19), (0.035, APPROACH_LENGTH, 0.07), metal, 0.012)
+            # Gutters end at the foul line; the approach itself remains a flat floor.
+            make_gutter("Lane_%02d_Gutter" % (i + 1), gx, -9.0, 8.72, gutter)
         # Foul line and subtle lane-board seams / aiming arrows.
         cube("Foul_Line", (x, 8.72, 0.214), (LANE_WIDTH, 0.035, 0.008), dark)
         for arrow_y in (3.4, 0.4):
@@ -371,8 +381,9 @@ def main():
         # They stop before the pin deck and approach, so they never obstruct the throw.
         if i < LANE_COUNT - 1:
             divider_x = x + LANE_PITCH / 2
-            cube("Lane_Separator", (divider_x, 0.0, 0.34), (0.055, 17.6, 0.34), dark, 0.025)
-            cube("Lane_Separator_Cap", (divider_x, 0.0, 0.515), (0.075, 17.6, 0.035), metal, 0.012)
+            # Low, rounded lane dividers: a subtle guide rather than tall walls.
+            cube("Lane_Separator", (divider_x, 0.0, 0.275), (0.050, 17.6, 0.13), dark, 0.020)
+            cube("Lane_Separator_Cap", (divider_x, 0.0, 0.3525), (0.072, 17.6, 0.025), metal, 0.012)
         # Ball rack at each approach, offset to the right of its lane.
         make_ball_rack(x + 0.78, 12.35, metal, dark, ball_mats[(i % 3):(i % 3) + 3] if i % 3 <= 2 else ball_mats[:3])
 
