@@ -24,9 +24,9 @@ BLEND_PATH = OUT / "bowling_hall.blend"
 GLB_PATH = OUT / "bowling_hall.glb"
 
 LANE_COUNT = 7
-LANE_PITCH = 1.65
+LANE_PITCH = 1.52
 LANE_WIDTH = 1.05
-GUTTER_WIDTH = 0.30
+GUTTER_WIDTH = 0.235
 LANE_LENGTH = 18.0
 APPROACH_LENGTH = 4.5
 ROOM_WIDTH = 12.6
@@ -99,9 +99,9 @@ def make_gutter(name, x_center, y_start, y_end, mat):
     # Open U-channel cross-section extruded along the lane direction.
     half = GUTTER_WIDTH * 0.5
     profile = [
-        (-half, 0.205), (-half * 0.90, 0.145), (-half * 0.80, 0.105),
-        (-half * 0.73, 0.085), (0.0, 0.080), (half * 0.73, 0.085),
-        (half * 0.80, 0.105), (half * 0.90, 0.145), (half, 0.205)
+        (-half, 0.205), (-half * 0.82, 0.145), (-half * 0.48, 0.105),
+        (0.0, 0.090), (half * 0.48, 0.105), (half * 0.82, 0.145),
+        (half, 0.205)
     ]
     verts = []
     for y in (y_start, y_end):
@@ -290,16 +290,16 @@ def main():
 
 
     # Ball collection pit behind the pin decks: recessed dark trough and return machinery.
-    cube("Ball_Pit_Recess", (0, -11.15, -0.02), (11.4, 2.35, 0.16), dark, 0.06)
-    cube("Ball_Pit_Back_Housing", (0, -12.45, 0.62), (11.2, 0.42, 1.15), dark, 0.08)
-    cube("Ball_Pit_Conveyor", (0, -11.25, 0.12), (10.9, 1.85, 0.10), metal, 0.025)
-    for x in (-4.95, -3.3, -1.65, 0.0, 1.65, 3.3, 4.95):
+    cube("Ball_Pit_Recess", (0, -11.15, -0.02), (10.4, 2.35, 0.16), dark, 0.06)
+    cube("Ball_Pit_Back_Housing", (0, -12.45, 0.62), (10.2, 0.42, 1.15), dark, 0.08)
+    cube("Ball_Pit_Conveyor", (0, -11.25, 0.12), (9.8, 1.85, 0.10), metal, 0.025)
+    for x in (-4.7, -3.2, -1.6, 0.0, 1.6, 3.2, 4.7):
         cylinder_between("Ball_Pit_Roller", (x, -12.0, 0.24), (x, -10.55, 0.24), 0.055, metal)
     # A low rear lip visually hides the end of the ball channel.
-    cube("Ball_Pit_Lip", (0, -10.05, 0.32), (11.3, 0.16, 0.55), dark, 0.035)
+    cube("Ball_Pit_Lip", (0, -10.05, 0.32), (10.3, 0.16, 0.55), dark, 0.035)
 
     # Monitor row, one display per lane, with a matching overhead support beam.
-    cube("Monitor_Support_Beam", (0, 3.2, 4.72), (10.9, 0.16, 0.16), metal, 0.035)
+    cube("Monitor_Support_Beam", (0, 3.2, 4.72), (10.4, 0.16, 0.16), metal, 0.035)
     for i, x in enumerate(lane_centers):
         make_monitor(x, 2.9, 4.12, dark, screen, cyan, pink)
 

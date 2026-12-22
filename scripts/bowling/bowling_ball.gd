@@ -8,7 +8,8 @@ signal manual_reset_requested
 @export var hook_lateral_acceleration: float = 0.6
 
 @export_group("Throw Animation")
-@export_range(0.05, 0.8, 0.05) var release_transition_duration: float = 0.22
+@export_range(0.1, 0.8, 0.05) var release_transition_duration: float = 0.32
+@export_range(0.0, 0.8, 0.05) var release_forward_offset: float = 0.25
 
 var spawn_position: Vector3
 var lane_offset_x: float = 0.0
@@ -17,6 +18,9 @@ var hook_amount: float = 0.0
 var _pending_launch_strength: float = 1.0
 var is_releasing: bool = false
 var _launch_tween: Tween
+var _release_start_position: Vector3
+var _release_control_position: Vector3
+var _release_end_position: Vector3
 
 
 func _ready() -> void:
@@ -71,27 +75,54 @@ func launch(strength: float = 1.0, hook: float = 0.0) -> void:
     if has_launched:
         return
 
+    # Align the camera first, then capture the ball's final hand position.
+    var camera := get_node_or_null("../MainCamera")
+    if camera != null and camera.has_method("align_to_lane_offset"):
+        camera.align_to_lane_offset(lane_offset_x)
+
+    _release_start_position = global_position
+    _release_end_position = spawn_position + Vector3(
+        lane_offset_x,
+        0.0,
+        -release_forward_offset
+    )
+
+    var release_delta := _release_end_position - _release_start_position
+    _release_control_position = Vector3(
+        _release_start_position.x + release_delta.x * 0.25,
+        lerpf(_release_start_position.y, _release_end_position.y, 0.45) + 0.04,
+        _release_start_position.z + release_delta.z * 0.75
+    )
+
     has_launched = true
     is_releasing = true
     hook_amount = clampf(hook, -1.0, 1.0)
     _pending_launch_strength = clampf(strength, 0.0, 1.0)
     freeze = true
 
-    var release_position := spawn_position + Vector3(lane_offset_x, 0.0, 0.0)
-
-    # Move the ball from the hand to the lane's release point before applying physics.
+    # One curved movement: the ball recenters from the right hand while
+    # already moving forward, instead of sliding sideways and then launching.
     _launch_tween = create_tween()
     _launch_tween.set_trans(Tween.TRANS_CUBIC)
-    _launch_tween.set_ease(Tween.EASE_IN)
-    _launch_tween.tween_property(
-        self,
-        "global_position",
-        release_position,
+    _launch_tween.set_ease(Tween.EASE_IN_OUT)
+    _launch_tween.tween_method(
+        _update_release_path,
+        0.0,
+        1.0,
         release_transition_duration
     )
     _launch_tween.finished.connect(_finish_launch)
 
     print("Ball release animation started | Hook: ", hook_amount)
+
+
+func _update_release_path(progress: float) -> void:
+    var inverse_progress := 1.0 - progress
+    global_position = (
+        inverse_progress * inverse_progress * _release_start_position
+        + 2.0 * inverse_progress * progress * _release_control_position
+        + progress * progress * _release_end_position
+    )
 
 
 func _finish_launch() -> void:

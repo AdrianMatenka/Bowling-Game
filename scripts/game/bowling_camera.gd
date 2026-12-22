@@ -21,8 +21,6 @@ var _camera_tween: Tween
 func _ready() -> void:
     _ball = get_node("../BowlingBall") as RigidBody3D
 
-    # Do not move the ball here. Its own _ready() must first record
-    # the lane release position as spawn_position.
     global_position = camera_position
     look_at(focus_point, Vector3.UP)
     fov = starting_fov
@@ -37,7 +35,6 @@ func _process(delta: float) -> void:
 
     if ball_is_launched:
         if not _shot_camera_active:
-            # Align the view with the exact selected release lane before the throw.
             _set_lateral_camera_offset(float(_ball.get("lane_offset_x")))
             _shot_camera_active = true
             _animate_fov(zoom_fov, zoom_in_duration)
@@ -47,6 +44,15 @@ func _process(delta: float) -> void:
             _animate_fov(starting_fov, zoom_out_duration)
 
         _update_lateral_camera_offset(delta)
+        _position_ball_in_hand()
+
+
+func align_to_lane_offset(offset: float) -> void:
+    # Called immediately before release so the ball starts from the
+    # hand position belonging to the exact lane selected with the D-pad.
+    _set_lateral_camera_offset(offset)
+
+    if is_instance_valid(_ball) and not bool(_ball.get("has_launched")):
         _position_ball_in_hand()
 
 
