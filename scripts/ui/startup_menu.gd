@@ -296,7 +296,7 @@ func _validate_player_fields() -> String:
 
 
 func _is_valid_ipv4(address: String) -> bool:
-	var parts := address.split(".", false)
+	var parts := address.split(".", true)
 	if parts.size() != 4:
 		return false
 
