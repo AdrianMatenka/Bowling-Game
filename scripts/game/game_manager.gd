@@ -39,8 +39,8 @@ var tenth_second_rolls: Array[int] = []
 var players_completed_frame: int = 0
 var _session_initialized: bool = false
 
-var _turn_panel: PanelContainer
-var _turn_label: Label
+var _scorecard_panel: PanelContainer
+var _scorecard_content: VBoxContainer
 
 
 func _ready() -> void:
@@ -56,8 +56,8 @@ func _ready() -> void:
 	ball.aim_angle_radians = deg_to_rad(prepared_aim_angle_degrees)
 	aim_indicator.set_aim_angle(ball.aim_angle_radians)
 	aim_indicator.set_aiming(false)
-	_create_turn_hud()
-	_turn_panel.visible = false
+	_create_scorecard_hud()
+	_scorecard_panel.visible = false
 	set_physics_process(false)
 
 	# Supports running the gameplay scene directly during development.
@@ -89,8 +89,8 @@ func _initialize_game_session() -> void:
 
 	GameSessionData.set_current_player(0)
 	ball.aim_angle_radians = deg_to_rad(prepared_aim_angle_degrees)
-	_turn_panel.visible = true
-	_update_turn_hud()
+	_scorecard_panel.visible = true
+	_update_scorecard()
 	set_physics_process(true)
 
 	var first_player: PlayerData = GameSessionData.get_current_player()
@@ -122,7 +122,7 @@ func check_for_launch() -> void:
 		aim_indicator.set_aiming(false)
 		game_state = GameState.ROLLING
 		reset_throw_tracking()
-		_update_turn_hud()
+		_update_scorecard()
 		print(
 			"Player ", GameSessionData.get_current_player().display_name,
 			" | Frame ", frame_number, " | Throw ", throw_number, " started"
@@ -186,6 +186,7 @@ func resolve_throw() -> void:
 	var current_player: PlayerData = GameSessionData.get_current_player()
 
 	player_scores[player_index].record_roll(knocked_down)
+	_update_scorecard()
 
 	print("----------------------------")
 	print("Player: ", current_player.display_name)
@@ -216,7 +217,7 @@ func resolve_normal_frame(knocked_down: int, standing_pins: int) -> void:
 		throw_number = 2
 		pins_before_throw = standing_pins
 		game_state = GameState.READY
-		_update_turn_hud()
+		_update_scorecard()
 		print("Second throw ready for ", GameSessionData.get_current_player().display_name)
 		return
 
@@ -245,7 +246,7 @@ func resolve_tenth_frame(knocked_down: int, standing_pins: int) -> void:
 		reset_aim_direction()
 		throw_number = 2
 		game_state = GameState.READY
-		_update_turn_hud()
+		_update_scorecard()
 		print("Tenth frame: second throw ready for ", GameSessionData.get_current_player().display_name)
 		return
 
@@ -263,7 +264,7 @@ func resolve_tenth_frame(knocked_down: int, standing_pins: int) -> void:
 			else:
 				pins_before_throw = standing_pins
 			game_state = GameState.READY
-			_update_turn_hud()
+			_update_scorecard()
 			print("Tenth frame: bonus throw ready for ", GameSessionData.get_current_player().display_name)
 			return
 
@@ -273,7 +274,7 @@ func resolve_tenth_frame(knocked_down: int, standing_pins: int) -> void:
 			pins_before_throw = 10
 			throw_number = 3
 			game_state = GameState.READY
-			_update_turn_hud()
+			_update_scorecard()
 			print("Tenth frame: bonus throw ready for ", GameSessionData.get_current_player().display_name)
 			return
 
@@ -322,7 +323,7 @@ func prepare_next_player() -> void:
 
 	var next_player: PlayerData = GameSessionData.get_current_player()
 	bowling_controller.connect_to_player(next_player.controller_ip)
-	_update_turn_hud()
+	_update_scorecard()
 	print("Next player: ", next_player.display_name, " | controller: ", next_player.controller_ip)
 
 
@@ -340,7 +341,7 @@ func advance_frame() -> void:
 
 	var first_player: PlayerData = GameSessionData.get_current_player()
 	bowling_controller.connect_to_player(first_player.controller_ip)
-	_update_turn_hud()
+	_update_scorecard()
 
 	print("============================")
 	print("NEW FRAME: ", frame_number, " / 10")
@@ -361,8 +362,7 @@ func finish_game() -> void:
 		print(player.display_name, ": ", final_score)
 
 	print("================================")
-	if _turn_label != null:
-		_turn_label.text = "PARTIA ZAKOŃCZONA  ·  WYNIKI W KONSOLI"
+	_update_scorecard()
 
 
 func reset_aim_direction() -> void:
@@ -371,58 +371,285 @@ func reset_aim_direction() -> void:
 	aim_indicator.set_aim_angle(0.0)
 
 
-func _create_turn_hud() -> void:
+func _create_scorecard_hud() -> void:
 	var layer := CanvasLayer.new()
-	layer.name = "TurnHUD"
+	layer.name = "ScorecardHUD"
+	layer.layer = 20
 	add_child(layer)
 
-	_turn_panel = PanelContainer.new()
-	_turn_panel.anchor_left = 0.5
-	_turn_panel.anchor_right = 0.5
-	_turn_panel.offset_left = -230.0
-	_turn_panel.offset_right = 230.0
-	_turn_panel.offset_top = 18.0
-	_turn_panel.offset_bottom = 76.0
+	_scorecard_panel = PanelContainer.new()
+	_scorecard_panel.name = "ScorecardPanel"
+	_scorecard_panel.anchor_left = 1.0
+	_scorecard_panel.anchor_right = 1.0
+	_scorecard_panel.offset_left = -654.0
+	_scorecard_panel.offset_right = -16.0
+	_scorecard_panel.offset_top = 16.0
+	_scorecard_panel.offset_bottom = 220.0
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.035, 0.065, 0.095, 0.92)
-	style.border_color = Color(0.08, 0.72, 0.70, 0.9)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(10)
-	style.content_margin_left = 14
-	style.content_margin_right = 14
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
-	_turn_panel.add_theme_stylebox_override("panel", style)
-	layer.add_child(_turn_panel)
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.012, 0.025, 0.04, 0.90)
+	panel_style.border_color = Color("#167f83")
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(8)
+	panel_style.content_margin_left = 9
+	panel_style.content_margin_right = 9
+	panel_style.content_margin_top = 7
+	panel_style.content_margin_bottom = 7
+	_scorecard_panel.add_theme_stylebox_override("panel", panel_style)
+	layer.add_child(_scorecard_panel)
 
-	_turn_label = Label.new()
-	_turn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_turn_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_turn_label.add_theme_font_size_override("font_size", 15)
-	_turn_label.add_theme_color_override("font_color", Color("#f3f6f8"))
-	_turn_panel.add_child(_turn_label)
+	var margin := MarginContainer.new()
+	_scorecard_panel.add_child(margin)
+
+	_scorecard_content = VBoxContainer.new()
+	_scorecard_content.add_theme_constant_override("separation", 3)
+	margin.add_child(_scorecard_content)
 
 
-func _update_turn_hud() -> void:
-	if _turn_label == null or GameSessionData.players.is_empty():
+func _update_scorecard() -> void:
+	if _scorecard_panel == null or _scorecard_content == null:
 		return
 
-	if game_state == GameState.GAME_OVER:
-		_turn_label.text = "PARTIA ZAKOŃCZONA"
+	var player_count := GameSessionData.players.size()
+	var can_show := _session_initialized and game_state != GameState.ROLLING and game_state != GameState.RESOLVING
+	_scorecard_panel.visible = can_show
+
+	if not _session_initialized or player_count == 0:
 		return
 
-	var player_index := GameSessionData.current_player_index
-	var player: PlayerData = GameSessionData.get_current_player()
-	var score_value := player_scores[player_index].calculate_score()
-	_turn_label.text = "%s  ·  GRACZ %d/%d  ·  RUNDA %d/10  ·  RZUT %d  ·  %d PKT" % [
-		player.display_name,
-		player_index + 1,
-		GameSessionData.players.size(),
-		frame_number,
-		throw_number,
-		score_value
-	]
+	var panel_height := 18.0 + float(player_count) * 42.0 + float(maxi(player_count - 1, 0)) * 3.0 + 14.0
+	_scorecard_panel.offset_bottom = _scorecard_panel.offset_top + panel_height
+	_rebuild_scorecard()
+
+
+func _rebuild_scorecard() -> void:
+	for child in _scorecard_content.get_children():
+		_scorecard_content.remove_child(child)
+		child.queue_free()
+
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 1)
+	header.custom_minimum_size.y = 18.0
+	_scorecard_content.add_child(header)
+	header.add_child(_make_scorecard_header_label("GRACZ", 94.0))
+
+	for frame_index in range(10):
+		var frame_width := 55.0 if frame_index == 9 else 43.0
+		header.add_child(_make_scorecard_header_label(str(frame_index + 1), frame_width))
+
+	header.add_child(_make_scorecard_header_label("SUMA", 58.0))
+
+	for player_index in range(GameSessionData.players.size()):
+		var player: PlayerData = GameSessionData.players[player_index]
+		var score: BowlingScore = player_scores[player_index]
+		var active_player := player_index == GameSessionData.current_player_index
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 1)
+		_scorecard_content.add_child(row)
+
+		var player_label := Label.new()
+		player_label.custom_minimum_size = Vector2(94.0, 42.0)
+		player_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		player_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		player_label.text = ("▶ " if active_player else "") + player.display_name
+		player_label.add_theme_font_size_override("font_size", 12)
+		player_label.add_theme_color_override(
+			"font_color",
+			Color("#48e0d4") if active_player else Color("#e6edf2")
+		)
+		row.add_child(player_label)
+
+		var rolls: Array[int] = score.rolls
+		var roll_index := 0
+		var running_total := 0
+		var cumulative_is_known := true
+		var last_known_total := ""
+
+		for frame_index in range(10):
+			var frame_data := _get_frame_display_data(rolls, roll_index, frame_index)
+			roll_index = int(frame_data["next_index"])
+
+			var cumulative_text := ""
+			if bool(frame_data["resolved"]) and cumulative_is_known:
+				running_total += int(frame_data["points"])
+				cumulative_text = str(running_total)
+				last_known_total = cumulative_text
+			else:
+				cumulative_is_known = false
+
+			var marks: Array[String] = frame_data["marks"]
+			var frame_width := 55.0 if frame_index == 9 else 43.0
+			row.add_child(
+				_create_scorecard_frame_cell(
+					marks,
+					cumulative_text,
+					frame_width,
+					frame_index == 9,
+					active_player
+				)
+			)
+
+		var total_label := Label.new()
+		total_label.custom_minimum_size = Vector2(58.0, 42.0)
+		total_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		total_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		total_label.text = last_known_total
+		total_label.add_theme_font_size_override("font_size", 14)
+		total_label.add_theme_color_override(
+			"font_color",
+			Color("#48e0d4") if active_player else Color("#f3f6f8")
+		)
+		row.add_child(total_label)
+
+
+func _make_scorecard_header_label(text_value: String, width: float) -> Label:
+	var label := Label.new()
+	label.text = text_value
+	label.custom_minimum_size = Vector2(width, 18.0)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 10)
+	label.add_theme_color_override("font_color", Color("#9aabba"))
+	return label
+
+
+func _create_scorecard_frame_cell(
+	marks: Array[String],
+	cumulative_score: String,
+	frame_width: float,
+	is_tenth_frame: bool,
+	is_active_player: bool
+) -> PanelContainer:
+	var cell := PanelContainer.new()
+	cell.custom_minimum_size = Vector2(frame_width, 42.0)
+
+	var cell_style := StyleBoxFlat.new()
+	cell_style.bg_color = Color(0.035, 0.06, 0.085, 0.92)
+	cell_style.border_color = Color("#19aaa6") if is_active_player else Color("#34485b")
+	cell_style.set_border_width_all(1)
+	cell_style.set_corner_radius_all(2)
+	cell_style.content_margin_left = 1
+	cell_style.content_margin_right = 1
+	cell_style.content_margin_top = 1
+	cell_style.content_margin_bottom = 1
+	cell.add_theme_stylebox_override("panel", cell_style)
+
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 0)
+	cell.add_child(layout)
+
+	var roll_row := HBoxContainer.new()
+	roll_row.add_theme_constant_override("separation", 0)
+	layout.add_child(roll_row)
+
+	var slot_count := 3 if is_tenth_frame else 2
+	for slot_index in range(slot_count):
+		if slot_index > 0:
+			var divider := VSeparator.new()
+			divider.custom_minimum_size.x = 1.0
+			roll_row.add_child(divider)
+
+		var mark_label := Label.new()
+		mark_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mark_label.custom_minimum_size = Vector2(0.0, 21.0)
+		mark_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		mark_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		mark_label.text = marks[slot_index] if slot_index < marks.size() else ""
+		mark_label.add_theme_font_size_override("font_size", 12)
+		mark_label.add_theme_color_override("font_color", Color("#f3f6f8"))
+		roll_row.add_child(mark_label)
+
+	var separator := HSeparator.new()
+	separator.add_theme_color_override("separator", Color("#34485b"))
+	layout.add_child(separator)
+
+	var score_label := Label.new()
+	score_label.custom_minimum_size.y = 16.0
+	score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	score_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	score_label.text = cumulative_score
+	score_label.add_theme_font_size_override("font_size", 10)
+	score_label.add_theme_color_override("font_color", Color("#9de8e0"))
+	layout.add_child(score_label)
+
+	return cell
+
+
+func _get_frame_display_data(rolls: Array[int], start_index: int, frame_index: int) -> Dictionary:
+	var marks: Array[String] = ["", "", ""]
+	var next_index := start_index
+	var resolved := false
+	var points := 0
+
+	if start_index >= rolls.size():
+		return {
+			"marks": marks,
+			"next_index": next_index,
+			"resolved": resolved,
+			"points": points
+		}
+
+	var first_roll := rolls[start_index]
+	marks[0] = "X" if first_roll == 10 else _format_roll_number(first_roll)
+
+	if frame_index < 9:
+		if first_roll == 10:
+			next_index = start_index + 1
+			if rolls.size() > start_index + 2:
+				points = 10 + rolls[start_index + 1] + rolls[start_index + 2]
+				resolved = true
+		elif rolls.size() > start_index + 1:
+			var second_roll := rolls[start_index + 1]
+			marks[1] = "/" if first_roll + second_roll == 10 else _format_roll_number(second_roll)
+			next_index = start_index + 2
+
+			if first_roll + second_roll == 10:
+				if rolls.size() > start_index + 2:
+					points = 10 + rolls[start_index + 2]
+					resolved = true
+			else:
+				points = first_roll + second_roll
+				resolved = true
+	else:
+		if first_roll == 10:
+			if rolls.size() > start_index + 1:
+				var second_roll := rolls[start_index + 1]
+				marks[1] = "X" if second_roll == 10 else _format_roll_number(second_roll)
+
+				if rolls.size() > start_index + 2:
+					var third_roll := rolls[start_index + 2]
+					if second_roll == 10:
+						marks[2] = "X" if third_roll == 10 else _format_roll_number(third_roll)
+					else:
+						marks[2] = "/" if second_roll + third_roll == 10 else _format_roll_number(third_roll)
+					points = 10 + second_roll + third_roll
+					resolved = true
+		elif rolls.size() > start_index + 1:
+			var second_roll := rolls[start_index + 1]
+			if first_roll + second_roll == 10:
+				marks[1] = "/"
+				if rolls.size() > start_index + 2:
+					var third_roll := rolls[start_index + 2]
+					marks[2] = "X" if third_roll == 10 else _format_roll_number(third_roll)
+					points = 10 + third_roll
+					resolved = true
+			else:
+				marks[1] = _format_roll_number(second_roll)
+				points = first_roll + second_roll
+				resolved = true
+
+		next_index = rolls.size()
+
+	return {
+		"marks": marks,
+		"next_index": next_index,
+		"resolved": resolved,
+		"points": points
+	}
+
+
+func _format_roll_number(pins: int) -> String:
+	return "–" if pins == 0 else str(pins)
 
 
 func _on_position_axis_changed(axis: float) -> void:
@@ -503,5 +730,5 @@ func _on_manual_ball_reset_requested() -> void:
 	if game_state == GameState.ROLLING:
 		game_state = GameState.READY
 		reset_throw_tracking()
-		_update_turn_hud()
+		_update_scorecard()
 		print("Throw cancelled. Ball reset. Ready for another throw.")
