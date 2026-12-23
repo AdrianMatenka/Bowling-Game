@@ -32,6 +32,8 @@ const NEUTRAL_GYRO_YAW = 0.6862
 @export_range(0.0, 15.0) var tilt_dead_zone_degrees: float = 1.0
 @export_range(5.0, 90.0) var maximum_hook_tilt_degrees: float = 60.0
 @export_range(1.0, 4.0) var hook_response_power: float = 2.3
+@export_range(-0.3, 0.3, 0.01) var default_hook_bias: float = -0.12
+@export_range(0.0, 1.5, 0.05) var tilt_adjustment_strength: float = 0.85
 @export var neutral_tilt_angle_degrees: float = 90.0
 
 # D-Pad: pojedynczy ruch po naciśnięciu, potem powtarzanie przy trzymaniu.
@@ -308,7 +310,11 @@ func calculate_hook_amount() -> float:
 	var measured_angle = rad_to_deg(atan2(-acc_y, -acc_x))
 	var tilt_angle = wrapf(measured_angle - neutral_tilt_angle_degrees, -180.0, 180.0)
 	var absolute_angle = absf(tilt_angle)
-	var hook_value = 0.0
+
+	# A normal release has a small natural right-to-left hook by default.
+	# Phone tilt adjusts this bias; a skilled player can compensate it to zero.
+	var hook_value = default_hook_bias
+	var tilt_adjustment = 0.0
 
 	if absolute_angle > tilt_dead_zone_degrees:
 		var usable_angle = minf(absolute_angle, maximum_hook_tilt_degrees)
@@ -317,16 +323,20 @@ func calculate_hook_amount() -> float:
 			maximum_hook_tilt_degrees,
 			usable_angle
 		)
-		# Curved response reduces hook from small phone tilts.
-		hook_value = signf(tilt_angle) * pow(
+		# Curved response keeps small movements gentle.
+		tilt_adjustment = signf(tilt_angle) * pow(
 			clampf(normalized, 0.0, 1.0),
 			hook_response_power
-		)
+		) * tilt_adjustment_strength
+
+	hook_value = clampf(default_hook_bias + tilt_adjustment, -1.0, 1.0)
 
 	print(
 		"PHONE TILT | measured: ", snappedf(measured_angle, 0.1),
 		" deg | offset: ", snappedf(tilt_angle, 0.1),
-		" deg | hook: ", snappedf(hook_value, 0.001)
+		" deg | base hook: ", snappedf(default_hook_bias, 0.001),
+		" | tilt adjustment: ", snappedf(tilt_adjustment, 0.001),
+		" | final hook: ", snappedf(hook_value, 0.001)
 	)
 	return hook_value
 
