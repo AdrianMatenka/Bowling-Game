@@ -11,7 +11,7 @@ bounce = 0.02
 radius = 0.108
 
 [node name="BowlingBall" type="RigidBody3D" unique_id=88402058]
-mass = 7.5
+mass = 7.26
 physics_material_override = SubResource("PhysicsMaterial_obtgy")
 linear_damp = 0.15
 angular_damp = 0.3
