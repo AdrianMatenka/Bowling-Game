@@ -417,7 +417,7 @@ func _update_scorecard() -> void:
 	if not _session_initialized or player_count == 0:
 		return
 
-	var panel_height := 18.0 + float(player_count) * 42.0 + float(player_count) * 3.0 + 14.0
+	var panel_height := 18.0 + float(player_count) * 44.0 + float(player_count) * 3.0 + 14.0
 	_scorecard_panel.offset_bottom = _scorecard_panel.offset_top + panel_height
 	_rebuild_scorecard()
 
@@ -448,7 +448,7 @@ func _rebuild_scorecard() -> void:
 		_scorecard_content.add_child(row)
 
 		var player_label := Label.new()
-		player_label.custom_minimum_size = Vector2(94.0, 42.0)
+		player_label.custom_minimum_size = Vector2(94.0, 44.0)
 		player_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		player_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		player_label.text = ("▶ " if active_player else "") + player.display_name
@@ -490,7 +490,7 @@ func _rebuild_scorecard() -> void:
 			)
 
 		var total_label := Label.new()
-		total_label.custom_minimum_size = Vector2(58.0, 42.0)
+		total_label.custom_minimum_size = Vector2(58.0, 44.0)
 		total_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		total_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		total_label.text = last_known_total
@@ -521,7 +521,7 @@ func _create_scorecard_frame_cell(
 	is_active_player: bool
 ) -> PanelContainer:
 	var cell := PanelContainer.new()
-	cell.custom_minimum_size = Vector2(frame_width, 42.0)
+	cell.custom_minimum_size = Vector2(frame_width, 44.0)
 
 	var cell_style := StyleBoxFlat.new()
 	cell_style.bg_color = Color(0.035, 0.06, 0.085, 0.92)
