@@ -16,7 +16,7 @@ config/features=PackedStringArray("4.8")
 
 [autoload]
 
-GameSession="*res://scripts/game/game_session.gd"
+GameSessionData="*res://scripts/game/game_session.gd"
 
 [display]
 
