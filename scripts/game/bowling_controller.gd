@@ -11,8 +11,6 @@ signal aim_adjusted(direction: int)
 signal zoom_toggle_requested
 signal throw_preparation_started
 
-const PHONE_IP = "192.168.1.100"
-
 # Wartości odczytane w pionowej pozycji telefonu.
 # Są tymczasowe i będą później kalibrowane.
 const NEUTRAL_GYRO_PITCH = 0.0055
