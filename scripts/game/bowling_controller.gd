@@ -74,12 +74,12 @@ func _ready():
 	print("Initializing DSU Controller...")
 	dsu_controller = DSUController.new()
 
-	var active_player = GameSession.get_current_player()
-	var target_ip := PHONE_IP
-	if active_player != null:
-		target_ip = active_player.controller_ip
-
-	connect_to_player(target_ip)
+	# The startup menu collects the player IPs first. The GameManager opens
+	# the active player's DSU connection after GameSession starts.
+	if GameSession.is_started:
+		var active_player = GameSession.get_current_player()
+		if active_player != null:
+			connect_to_player(active_player.controller_ip)
 
 
 func connect_to_player(ip: String) -> bool:
