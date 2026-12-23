@@ -39,6 +39,7 @@ var tenth_second_rolls: Array[int] = []
 var players_completed_frame: int = 0
 var _session_initialized: bool = false
 
+var _turn_panel: PanelContainer
 var _turn_label: Label
 
 
@@ -56,7 +57,7 @@ func _ready() -> void:
 	aim_indicator.set_aim_angle(ball.aim_angle_radians)
 	aim_indicator.set_aiming(false)
 	_create_turn_hud()
-	_turn_label.visible = false
+	_turn_panel.visible = false
 	set_physics_process(false)
 
 	# Supports running the gameplay scene directly during development.
@@ -88,7 +89,7 @@ func _initialize_game_session() -> void:
 
 	GameSession.set_current_player(0)
 	ball.aim_angle_radians = deg_to_rad(prepared_aim_angle_degrees)
-	_turn_label.visible = true
+	_turn_panel.visible = true
 	_update_turn_hud()
 	set_physics_process(true)
 
@@ -375,13 +376,13 @@ func _create_turn_hud() -> void:
 	layer.name = "TurnHUD"
 	add_child(layer)
 
-	var panel := PanelContainer.new()
-	panel.anchor_left = 0.5
-	panel.anchor_right = 0.5
-	panel.offset_left = -230.0
-	panel.offset_right = 230.0
-	panel.offset_top = 18.0
-	panel.offset_bottom = 76.0
+	_turn_panel = PanelContainer.new()
+	_turn_panel.anchor_left = 0.5
+	_turn_panel.anchor_right = 0.5
+	_turn_panel.offset_left = -230.0
+	_turn_panel.offset_right = 230.0
+	_turn_panel.offset_top = 18.0
+	_turn_panel.offset_bottom = 76.0
 
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.035, 0.065, 0.095, 0.92)
@@ -392,15 +393,15 @@ func _create_turn_hud() -> void:
 	style.content_margin_right = 14
 	style.content_margin_top = 8
 	style.content_margin_bottom = 8
-	panel.add_theme_stylebox_override("panel", style)
-	layer.add_child(panel)
+	_turn_panel.add_theme_stylebox_override("panel", style)
+	layer.add_child(_turn_panel)
 
 	_turn_label = Label.new()
 	_turn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_turn_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_turn_label.add_theme_font_size_override("font_size", 15)
 	_turn_label.add_theme_color_override("font_color", Color("#f3f6f8"))
-	panel.add_child(_turn_label)
+	_turn_panel.add_child(_turn_label)
 
 
 func _update_turn_hud() -> void:
