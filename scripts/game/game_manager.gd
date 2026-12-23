@@ -37,22 +37,13 @@ var player_scores: Array[BowlingScore] = []
 var tenth_first_rolls: Array[int] = []
 var tenth_second_rolls: Array[int] = []
 var players_completed_frame: int = 0
+var _session_initialized: bool = false
 
 var _turn_label: Label
 
 
 func _ready() -> void:
-	if not GameSession.is_started or GameSession.players.is_empty():
-		push_error("GameManager started without a configured GameSession.")
-		set_physics_process(false)
-		return
-
-	for _player in GameSession.players:
-		player_scores.append(BowlingScore.new())
-		tenth_first_rolls.append(0)
-		tenth_second_rolls.append(0)
-
-	GameSession.set_current_player(0)
+	GameSession.session_started.connect(_on_game_session_started)
 	bowling_controller.position_axis_changed.connect(_on_position_axis_changed)
 	bowling_controller.aim_mode_changed.connect(_on_aim_mode_changed)
 	bowling_controller.aim_adjusted.connect(_on_aim_adjusted)
@@ -65,12 +56,49 @@ func _ready() -> void:
 	aim_indicator.set_aim_angle(ball.aim_angle_radians)
 	aim_indicator.set_aiming(false)
 	_create_turn_hud()
+	_turn_label.visible = false
+	set_physics_process(false)
+
+	# Supports running the gameplay scene directly during development.
+	if GameSession.is_started:
+		_initialize_game_session()
+
+
+func _on_game_session_started() -> void:
+	_initialize_game_session()
+
+
+func _initialize_game_session() -> void:
+	if _session_initialized:
+		return
+	if GameSession.players.is_empty():
+		push_error("Cannot initialize bowling game without players.")
+		return
+
+	_session_initialized = true
+	player_scores.clear()
+	tenth_first_rolls.clear()
+	tenth_second_rolls.clear()
+	players_completed_frame = 0
+
+	for _player in GameSession.players:
+		player_scores.append(BowlingScore.new())
+		tenth_first_rolls.append(0)
+		tenth_second_rolls.append(0)
+
+	GameSession.set_current_player(0)
+	ball.aim_angle_radians = deg_to_rad(prepared_aim_angle_degrees)
+	_turn_label.visible = true
 	_update_turn_hud()
+	set_physics_process(true)
+
+	var first_player: PlayerData = GameSession.get_current_player()
+	bowling_controller.connect_to_player(first_player.controller_ip)
 
 	print("============================")
 	print("BOWLING GAME STARTED")
 	print("Players: ", GameSession.players.size())
-	print("First player: ", GameSession.get_current_player().display_name)
+	print("First player: ", first_player.display_name)
 	print("============================")
 
 
