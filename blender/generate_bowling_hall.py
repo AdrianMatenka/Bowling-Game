@@ -367,9 +367,9 @@ def bake_pbr_atlases(mesh_objects, materials, temp_dir):
     # Only UVs and temporary bake targets are added after the editable .blend is saved.
     prepare_bake_uv_atlas(mesh_objects)
 
-    base_color = create_bake_image("BowlingHall_BaseColor", 4096, "sRGB")
-    roughness = create_bake_image("BowlingHall_Roughness", 2048, "Non-Color")
-    normal = create_bake_image("BowlingHall_Normal", 4096, "Non-Color")
+    base_color = create_bake_image("BowlingHall_BaseColor", 2048, "sRGB")
+    roughness = create_bake_image("BowlingHall_Roughness", 1024, "Non-Color")
+    normal = create_bake_image("BowlingHall_Normal", 2048, "Non-Color")
 
     base_targets = create_bake_target_nodes(materials, base_color, "Base Color")
     activate_bake_targets(materials, base_targets)
@@ -402,7 +402,7 @@ def bake_pbr_atlases(mesh_objects, materials, temp_dir):
     )
     save_bake_image(normal, Path(temp_dir) / "BowlingHall_Normal.png")
 
-    print("Baked PBR atlases: 4096px base color, 2048px roughness, 4096px tangent normals")
+    print("Baked PBR atlases: 2048px base color, 1024px roughness, 2048px tangent normals")
     return {
         "base_color": base_color,
         "roughness": roughness,
