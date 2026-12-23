@@ -332,7 +332,13 @@ def bake_roughness_atlas(mesh_objects, materials, targets, image):
             emission = tree.nodes.new("ShaderNodeEmission")
             emission.name = "Temporary Roughness Bake Output"
             emission.inputs["Strength"].default_value = 1.0
-            tree.links.new(shader.inputs["Roughness"], emission.inputs["Color"])
+
+            roughness_input = shader.inputs["Roughness"]
+            if roughness_input.is_linked:
+                tree.links.new(roughness_input.links[0].from_socket, emission.inputs["Color"])
+            else:
+                emission.inputs["Color"].default_value = (roughness_input.default_value,) * 3 + (1.0,)
+
             tree.links.new(emission.outputs["Emission"], surface)
             temporary_nodes.append((tree, emission))
 
