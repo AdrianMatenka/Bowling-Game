@@ -13,8 +13,8 @@ var previous_standing_count: int = -1
 
 
 func _ready():
-    GameSession.session_started.connect(_on_game_session_started)
-    set_process(GameSession.is_started)
+    GameSessionData.session_started.connect(_on_game_session_started)
+    set_process(GameSessionData.is_started)
     create_formation()
     previous_standing_count = get_standing_pins()
     print("Standing pins: ", previous_standing_count, " / 10")
@@ -53,8 +53,8 @@ func create_formation():
 
             pin.position = Vector3(x_position, 0.21, z_position)
             # Keep the pin formation stable behind the setup menu.
-            pin.freeze = not GameSession.is_started
-            pin.sleeping = not GameSession.is_started
+            pin.freeze = not GameSessionData.is_started
+            pin.sleeping = not GameSessionData.is_started
 
             add_child(pin)
             pins.append(pin)
