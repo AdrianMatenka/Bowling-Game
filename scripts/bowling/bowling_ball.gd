@@ -26,14 +26,14 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-    if not GameSession.is_started:
+    if not GameSessionData.is_started:
         return
     if not has_launched:
         handle_pre_launch_movement(delta)
 
 
 func _physics_process(delta: float) -> void:
-    if not GameSession.is_started:
+    if not GameSessionData.is_started:
         return
     if has_launched:
         handle_in_flight_movement()
