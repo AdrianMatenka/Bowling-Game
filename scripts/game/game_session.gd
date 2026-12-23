@@ -1,5 +1,7 @@
 extends Node
 
+signal session_started
+
 ## Holds the configuration and turn order for one game session.
 ## It deliberately does not create UI or open controller connections.
 
@@ -80,6 +82,7 @@ func start() -> bool:
 
 	is_started = true
 	current_player_index = 0
+	session_started.emit()
 	return true
 
 
