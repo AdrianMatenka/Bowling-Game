@@ -6,6 +6,7 @@ signal manual_reset_requested
 @export var steering_force: float = 18.0
 @export var launch_impulse: float = 68.0
 @export var hook_lateral_acceleration: float = 0.6
+@export_range(0.0, 100.0, 1.0) var initial_rolling_spin: float = 45.0
 
 var spawn_position: Vector3
 var has_launched: bool = false
@@ -100,8 +101,14 @@ func launch(strength: float = 1.0, hook: float = 0.0) -> void:
         -cos(aim_angle_radians)
     ).normalized()
 
-    var final_impulse := launch_impulse * clampf(strength, 0.0, 1.0)
+    var normalized_strength := clampf(strength, 0.0, 1.0)
+    var final_impulse := launch_impulse * normalized_strength
     apply_central_impulse(launch_direction * final_impulse)
+
+    # Give the ball a realistic initial forward roll instead of making it
+    # slide from a standstill and lose excessive speed while friction spins it up.
+    var rolling_axis := Vector3(cos(aim_angle_radians), 0.0, sin(aim_angle_radians))
+    angular_velocity = rolling_axis.normalized() * initial_rolling_spin * normalized_strength
 
     print(
         "Ball launched! Impulse: ",
