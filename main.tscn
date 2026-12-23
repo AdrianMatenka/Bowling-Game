@@ -22,12 +22,12 @@ background_mode = 1
 background_color = Color(0.012, 0.016, 0.025, 1)
 ambient_light_source = 1
 ambient_light_color = Color(0.42, 0.46, 0.55, 1)
-ambient_light_energy = 0.38
+ambient_light_energy = 0.62
 tonemap_mode = 3
 tonemap_exposure = 1.0
 ssao_enabled = true
-ssao_radius = 1.4
-ssao_intensity = 1.15
+ssao_radius = 0.9
+ssao_intensity = 0.65
 glow_enabled = true
 glow_intensity = 0.35
 glow_bloom = 0.08
@@ -47,11 +47,97 @@ environment = SubResource("Environment_bowling")
 
 [node name="MainLight" type="DirectionalLight3D" parent="." unique_id=605773608]
 transform = Transform3D(0.8660254, 0.35355338, -0.35355338, 0, 0.70710677, 0.70710677, 0.5, -0.6123724, 0.6123724, 0, 0, 0)
-light_energy = 0.85
+light_energy = 0.55
 shadow_enabled = true
 directional_shadow_mode = 2
 directional_shadow_max_distance = 35.0
 shadow_opacity = 0.78
+
+; Real ceiling lights: the Blender fixtures are geometry, not light sources.
+[node name="CeilingLight_1_1" type="OmniLight3D" parent="."]
+position = Vector3(-3.0, 4.45, -9.0)
+light_color = Color(1, 0.91, 0.78, 1)
+light_energy = 2.2
+omni_range = 8.5
+shadow_enabled = false
+
+[node name="CeilingLight_1_2" type="OmniLight3D" parent="."]
+position = Vector3(0.0, 4.45, -9.0)
+light_color = Color(1, 0.91, 0.78, 1)
+light_energy = 2.2
+omni_range = 8.5
+shadow_enabled = false
+
+[node name="CeilingLight_1_3" type="OmniLight3D" parent="."]
+position = Vector3(3.0, 4.45, -9.0)
+light_color = Color(1, 0.91, 0.78, 1)
+light_energy = 2.2
+omni_range = 8.5
+shadow_enabled = false
+
+[node name="CeilingLight_2_1" type="OmniLight3D" parent="."]
+position = Vector3(-3.0, 4.45, -3.0)
+light_color = Color(1, 0.91, 0.78, 1)
+light_energy = 2.2
+omni_range = 8.5
+shadow_enabled = false
+
+[node name="CeilingLight_2_2" type="OmniLight3D" parent="."]
+position = Vector3(0.0, 4.45, -3.0)
+light_color = Color(1, 0.91, 0.78, 1)
+light_energy = 2.2
+omni_range = 8.5
+shadow_enabled = false
+
+[node name="CeilingLight_2_3" type="OmniLight3D" parent="."]
+position = Vector3(3.0, 4.45, -3.0)
+light_color = Color(1, 0.91, 0.78, 1)
+light_energy = 2.2
+omni_range = 8.5
+shadow_enabled = false
+
+[node name="CeilingLight_3_1" type="OmniLight3D" parent="."]
+position = Vector3(-3.0, 4.45, 3.0)
+light_color = Color(1, 0.91, 0.78, 1)
+light_energy = 2.2
+omni_range = 8.5
+shadow_enabled = false
+
+[node name="CeilingLight_3_2" type="OmniLight3D" parent="."]
+position = Vector3(0.0, 4.45, 3.0)
+light_color = Color(1, 0.91, 0.78, 1)
+light_energy = 2.2
+omni_range = 8.5
+shadow_enabled = false
+
+[node name="CeilingLight_3_3" type="OmniLight3D" parent="."]
+position = Vector3(3.0, 4.45, 3.0)
+light_color = Color(1, 0.91, 0.78, 1)
+light_energy = 2.2
+omni_range = 8.5
+shadow_enabled = false
+
+[node name="CeilingLight_4_1" type="OmniLight3D" parent="."]
+position = Vector3(-3.0, 4.45, 9.0)
+light_color = Color(1, 0.91, 0.78, 1)
+light_energy = 2.2
+omni_range = 8.5
+shadow_enabled = false
+
+[node name="CeilingLight_4_2" type="OmniLight3D" parent="."]
+position = Vector3(0.0, 4.45, 9.0)
+light_color = Color(1, 0.91, 0.78, 1)
+light_energy = 2.2
+omni_range = 8.5
+shadow_enabled = false
+
+[node name="CeilingLight_4_3" type="OmniLight3D" parent="."]
+position = Vector3(3.0, 4.45, 9.0)
+light_color = Color(1, 0.91, 0.78, 1)
+light_energy = 2.2
+omni_range = 8.5
+shadow_enabled = false
+
 
 [node name="BowlingHall" parent="." unique_id=1709690657 instance=ExtResource("9_hall")]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, -0.209)
