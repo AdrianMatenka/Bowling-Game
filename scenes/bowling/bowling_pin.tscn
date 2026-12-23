@@ -22,7 +22,7 @@ height = 0.12
 radius = 0.039
 
 [node name="BowlingPin" type="RigidBody3D" unique_id=1767468245]
-mass = 1.5
+mass = 1.53
 physics_material_override = SubResource("PhysicsMaterial_pin")
 continuous_cd = true
 linear_damp = 0.08
