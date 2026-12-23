@@ -5,8 +5,8 @@ signal standing_pins_changed(count: int)
 
 const PIN_SCENE = preload("res://scenes/bowling/bowling_pin.tscn")
 
-@export var pin_spacing: float = 0.28
-@export_range(0.0, 1.0) var standing_threshold: float = 0.7
+@export var pin_spacing: float = 0.3048
+@export_range(0.0, 1.0) var standing_threshold: float = 0.6
 
 var pins: Array[RigidBody3D] = []
 var previous_standing_count: int = -1
