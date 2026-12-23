@@ -1,0 +1,452 @@
+extends Control
+
+const GAME_SCENE_PATH := "res://main.tscn"
+const MIN_WINDOW_SIZE := Vector2i(1050, 650)
+
+const COLOR_BACKGROUND := Color("#090f19")
+const COLOR_PANEL := Color("#111c2a")
+const COLOR_CARD := Color("#172638")
+const COLOR_CARD_HOVER := Color("#20364b")
+const COLOR_ACCENT := Color("#19c6c1")
+const COLOR_ACCENT_DARK := Color("#0c777b")
+const COLOR_TEXT := Color("#f3f6f8")
+const COLOR_MUTED := Color("#9aabba")
+const COLOR_WARNING := Color("#ff8b79")
+
+var _player_count: int = 1
+var _selected_mode: StringName = &"classic_bowling"
+
+var _screen_content: VBoxContainer
+var _footer: HBoxContainer
+var _step_label: Label
+var _message_label: Label
+
+var _name_fields: Array[LineEdit] = []
+var _ip_fields: Array[LineEdit] = []
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_build_shell()
+	_show_player_count()
+
+
+func _build_shell() -> void:
+	var background := ColorRect.new()
+	background.color = COLOR_BACKGROUND
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(background)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.add_theme_constant_override("margin_left", 24)
+	center.add_theme_constant_override("margin_right", 24)
+	center.add_theme_constant_override("margin_top", 20)
+	center.add_theme_constant_override("margin_bottom", 20)
+	add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(760, 560)
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	panel.add_theme_stylebox_override("panel", _panel_style(COLOR_PANEL, Color("#26394d"), 22))
+	center.add_child(panel)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 32)
+	margin.add_theme_constant_override("margin_right", 32)
+	margin.add_theme_constant_override("margin_top", 26)
+	margin.add_theme_constant_override("margin_bottom", 26)
+	panel.add_child(margin)
+
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 14)
+	margin.add_child(layout)
+
+	var brand := Label.new()
+	brand.text = "STRIKE  /  ZONE"
+	brand.add_theme_font_size_override("font_size", 15)
+	brand.add_theme_color_override("font_color", COLOR_ACCENT)
+	brand.add_theme_constant_override("outline_size", 0)
+	layout.add_child(brand)
+
+	var title := Label.new()
+	title.text = "Przygotuj rozgrywkę"
+	title.add_theme_font_size_override("font_size", 31)
+	title.add_theme_color_override("font_color", COLOR_TEXT)
+	layout.add_child(title)
+
+	var subtitle := Label.new()
+	subtitle.text = "Skonfiguruj graczy, kontrolery i wybierz tryb gry."
+	subtitle.add_theme_font_size_override("font_size", 15)
+	subtitle.add_theme_color_override("font_color", COLOR_MUTED)
+	layout.add_child(subtitle)
+
+	_step_label = Label.new()
+	_step_label.add_theme_font_size_override("font_size", 13)
+	_step_label.add_theme_color_override("font_color", COLOR_ACCENT)
+	layout.add_child(_step_label)
+
+	var separator := HSeparator.new()
+	separator.add_theme_color_override("color", Color("#2a3b4e"))
+	layout.add_child(separator)
+
+	_screen_content = VBoxContainer.new()
+	_screen_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_screen_content.add_theme_constant_override("separation", 12)
+	layout.add_child(_screen_content)
+
+	_message_label = Label.new()
+	_message_label.add_theme_font_size_override("font_size", 13)
+	_message_label.add_theme_color_override("font_color", COLOR_WARNING)
+	_message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layout.add_child(_message_label)
+
+	_footer = HBoxContainer.new()
+	_footer.alignment = BoxContainer.ALIGNMENT_END
+	_footer.add_theme_constant_override("separation", 12)
+	layout.add_child(_footer)
+
+
+func _show_player_count() -> void:
+	_clear_screen()
+	_step_label.text = "KROK 1 Z 3  ·  LICZBA GRACZY"
+
+	var prompt := _make_label("Ile osób gra?", 21, COLOR_TEXT)
+	_screen_content.add_child(prompt)
+
+	var description := _make_label(
+		"Każdy gracz będzie korzystał z własnego telefonu jako kontrolera.",
+		14,
+		COLOR_MUTED
+	)
+	_screen_content.add_child(description)
+
+	var spacer := Control.new()
+	spacer.custom_minimum_size.y = 12
+	_screen_content.add_child(spacer)
+
+	var options := GridContainer.new()
+	options.columns = 4
+	options.add_theme_constant_override("h_separation", 12)
+	options.add_theme_constant_override("v_separation", 12)
+	_screen_content.add_child(options)
+
+	for count in range(1, 5):
+		var button := Button.new()
+		button.custom_minimum_size = Vector2(145, 118)
+		button.text = "%d\n%s" % [count, "GRACZ" if count == 1 else "GRACZY"]
+		button.add_theme_font_size_override("font_size", 21)
+		button.add_theme_color_override("font_color", COLOR_TEXT)
+		button.add_theme_stylebox_override(
+			"normal",
+			_panel_style(COLOR_ACCENT_DARK if count == _player_count else COLOR_CARD, COLOR_ACCENT if count == _player_count else Color("#30445a"), 14)
+		)
+		button.add_theme_stylebox_override("hover", _panel_style(COLOR_CARD_HOVER, COLOR_ACCENT, 14))
+		button.add_theme_stylebox_override("pressed", _panel_style(COLOR_ACCENT_DARK, COLOR_ACCENT, 14))
+		button.pressed.connect(_on_player_count_selected.bind(count))
+		options.add_child(button)
+
+	var note := _make_label(
+		"Możesz skonfigurować od 1 do 4 graczy. Każdy musi mieć unikalny adres IP.",
+		13,
+		COLOR_MUTED
+	)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_screen_content.add_child(note)
+
+	var next := _make_button("Dalej  →", true)
+	next.pressed.connect(_show_player_details)
+	_footer.add_child(next)
+
+
+func _on_player_count_selected(count: int) -> void:
+	_player_count = clampi(count, 1, 4)
+	_show_player_count()
+
+
+func _show_player_details() -> void:
+	_clear_screen()
+	_name_fields.clear()
+	_ip_fields.clear()
+	_step_label.text = "KROK 2 Z 3  ·  GRACZE I TELEFONY"
+
+	_screen_content.add_child(_make_label("Dane uczestników", 21, COLOR_TEXT))
+	_screen_content.add_child(_make_label(
+		"Wpisz nazwę gracza i lokalny adres IPv4 telefonu, na którym działa kontroler.",
+		14,
+		COLOR_MUTED
+	))
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_screen_content.add_child(scroll)
+
+	var cards := VBoxContainer.new()
+	cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cards.add_theme_constant_override("separation", 9)
+	scroll.add_child(cards)
+
+	for index in range(_player_count):
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", _panel_style(COLOR_CARD, Color("#2a4057"), 12))
+		cards.add_child(card)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		card.add_child(row)
+
+		var number := Label.new()
+		number.text = "%02d" % (index + 1)
+		number.custom_minimum_size = Vector2(38, 0)
+		number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		number.add_theme_font_size_override("font_size", 19)
+		number.add_theme_color_override("font_color", COLOR_ACCENT)
+		row.add_child(number)
+
+		var name_column := VBoxContainer.new()
+		name_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_column.add_theme_constant_override("separation", 5)
+		row.add_child(name_column)
+		name_column.add_child(_make_label("NAZWA GRACZA", 11, COLOR_MUTED))
+
+		var name_field := LineEdit.new()
+		name_field.placeholder_text = "np. Gracz %d" % (index + 1)
+		name_field.text = "Gracz %d" % (index + 1)
+		name_field.custom_minimum_size = Vector2(190, 40)
+		_style_line_edit(name_field)
+		name_column.add_child(name_field)
+		_name_fields.append(name_field)
+
+		var ip_column := VBoxContainer.new()
+		ip_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ip_column.add_theme_constant_override("separation", 5)
+		row.add_child(ip_column)
+		ip_column.add_child(_make_label("IP TELEFONU", 11, COLOR_MUTED))
+
+		var ip_field := LineEdit.new()
+		ip_field.placeholder_text = "np. 192.168.1.100"
+		if index == 0:
+			ip_field.text = "192.168.1.100"
+		ip_field.custom_minimum_size = Vector2(220, 40)
+		ip_field.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+		_style_line_edit(ip_field)
+		ip_column.add_child(ip_field)
+		_ip_fields.append(ip_field)
+
+	var back := _make_button("← Wstecz", false)
+	back.pressed.connect(_show_player_count)
+	_footer.add_child(back)
+
+	var next := _make_button("Dalej  →", true)
+	next.pressed.connect(_on_player_details_continue)
+	_footer.add_child(next)
+
+
+func _on_player_details_continue() -> void:
+	var validation_error := _validate_player_fields()
+	if not validation_error.is_empty():
+		_message_label.text = validation_error
+		return
+	_show_game_mode()
+
+
+func _validate_player_fields() -> String:
+	var names: Array[String] = []
+	var addresses: Array[String] = []
+
+	for index in range(_player_count):
+		var player_name := _name_fields[index].text.strip_edges()
+		var player_ip := _ip_fields[index].text.strip_edges()
+
+		if player_name.is_empty():
+			return "Wpisz nazwę gracza %d." % (index + 1)
+		if not _is_valid_ipv4(player_ip):
+			return "Adres IP gracza %d jest nieprawidłowy. Podaj adres IPv4, np. 192.168.1.100." % (index + 1)
+		if names.has(player_name.to_lower()):
+			return "Każdy gracz musi mieć inną nazwę."
+		if addresses.has(player_ip):
+			return "Każdy telefon musi mieć unikalny adres IP."
+
+		names.append(player_name.to_lower())
+		addresses.append(player_ip)
+
+	return ""
+
+
+func _is_valid_ipv4(address: String) -> bool:
+	var parts := address.split(".", false)
+	if parts.size() != 4:
+		return false
+
+	for part in parts:
+		if part.is_empty() or not part.is_valid_int():
+			return false
+		if part.length() > 1 and part.begins_with("0"):
+			return false
+		var octet := int(part)
+		if octet < 0 or octet > 255:
+			return false
+
+	return true
+
+
+func _show_game_mode() -> void:
+	_clear_screen()
+	_step_label.text = "KROK 3 Z 3  ·  TRYB GRY"
+	_screen_content.add_child(_make_label("Wybierz wariant kręgli", 21, COLOR_TEXT))
+	_screen_content.add_child(_make_label(
+		"Na razie dostępny jest tryb klasyczny. Kolejne warianty dodamy później.",
+		14,
+		COLOR_MUTED
+	))
+
+	var modes := HBoxContainer.new()
+	modes.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	modes.add_theme_constant_override("separation", 14)
+	_screen_content.add_child(modes)
+
+	var classic := _make_mode_card(
+		"KLASYCZNE KRĘGLE",
+		"10 kręgli · 10 rund · standardowa punktacja",
+		"DOSTĘPNY",
+		true
+	)
+	classic.pressed.connect(func() -> void:
+		_selected_mode = &"classic_bowling"
+		_message_label.text = ""
+	)
+	modes.add_child(classic)
+
+	var hundred := _make_mode_card(
+		"100 KRĘGLI",
+		"Duża formacja i zupełnie nowe zasady",
+		"WKRÓTCE",
+		false
+	)
+	modes.add_child(hundred)
+
+	var back := _make_button("← Wstecz", false)
+	back.pressed.connect(_show_player_details)
+	_footer.add_child(back)
+
+	var start := _make_button("Rozpocznij grę  →", true)
+	start.pressed.connect(_start_game)
+	_footer.add_child(start)
+
+
+func _make_mode_card(title_text: String, description_text: String, status_text: String, enabled: bool) -> Button:
+	var button := Button.new()
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	button.custom_minimum_size = Vector2(260, 175)
+	button.disabled = not enabled
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.add_theme_stylebox_override(
+		"normal",
+		_panel_style(COLOR_ACCENT_DARK if enabled else Color("#141d29"), COLOR_ACCENT if enabled else Color("#273342"), 15)
+	)
+	button.add_theme_stylebox_override("hover", _panel_style(COLOR_CARD_HOVER, COLOR_ACCENT, 15))
+	button.add_theme_color_override("font_color", COLOR_TEXT if enabled else Color("#667584"))
+
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 12)
+	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var title := _make_label(title_text, 18, COLOR_TEXT if enabled else Color("#8592a0"))
+	var description := _make_label(description_text, 13, COLOR_MUTED)
+	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var status := _make_label(status_text, 11, COLOR_ACCENT if enabled else COLOR_MUTED)
+
+	content.add_child(status)
+	content.add_child(title)
+	content.add_child(description)
+	button.add_child(content)
+	return button
+
+
+func _start_game() -> void:
+	var validation_error := _validate_player_fields()
+	if not validation_error.is_empty():
+		_message_label.text = validation_error
+		_show_player_details()
+		_message_label.text = validation_error
+		return
+
+	GameSession.reset()
+	GameSession.game_mode_id = _selected_mode
+
+	for index in range(_player_count):
+		var player = GameSession.add_player(
+			_name_fields[index].text.strip_edges(),
+			_ip_fields[index].text.strip_edges()
+		)
+		if player == null:
+			_message_label.text = "Nie udało się zapisać danych gracza %d." % (index + 1)
+			return
+
+	if not GameSession.start():
+		_message_label.text = "Nie udało się rozpocząć sesji. Sprawdź dane graczy."
+		return
+
+	var change_error := get_tree().change_scene_to_file(GAME_SCENE_PATH)
+	if change_error != OK:
+		GameSession.reset()
+		_message_label.text = "Nie udało się otworzyć sceny gry (kod %d)." % change_error
+
+
+func _clear_screen() -> void:
+	for child in _screen_content.get_children():
+		child.queue_free()
+	for child in _footer.get_children():
+		child.queue_free()
+	_message_label.text = ""
+
+
+func _make_label(text_value: String, font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text_value
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	return label
+
+
+func _make_button(text_value: String, primary: bool) -> Button:
+	var button := Button.new()
+	button.text = text_value
+	button.custom_minimum_size = Vector2(150 if not primary else 205, 46)
+	button.add_theme_font_size_override("font_size", 15)
+	button.add_theme_color_override("font_color", COLOR_TEXT)
+	button.add_theme_stylebox_override(
+		"normal",
+		_panel_style(COLOR_ACCENT_DARK if primary else COLOR_CARD, COLOR_ACCENT if primary else Color("#34485e"), 10)
+	)
+	button.add_theme_stylebox_override(
+		"hover",
+		_panel_style(COLOR_ACCENT if primary else COLOR_CARD_HOVER, COLOR_ACCENT, 10)
+	)
+	button.add_theme_stylebox_override("pressed", _panel_style(Color("#0b565b"), COLOR_ACCENT, 10))
+	return button
+
+
+func _style_line_edit(field: LineEdit) -> void:
+	field.add_theme_color_override("font_color", COLOR_TEXT)
+	field.add_theme_color_override("font_placeholder_color", Color("#708194"))
+	field.add_theme_font_size_override("font_size", 14)
+	field.add_theme_stylebox_override("normal", _panel_style(Color("#0d1723"), Color("#34485e"), 8))
+	field.add_theme_stylebox_override("focus", _panel_style(Color("#0d1723"), COLOR_ACCENT, 8))
+
+
+func _panel_style(background: Color, border: Color, radius: int) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = background
+	style.border_color = border
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(radius)
+	style.content_margin_left = 14
+	style.content_margin_right = 14
+	style.content_margin_top = 10
+	style.content_margin_bottom = 10
+	return style
