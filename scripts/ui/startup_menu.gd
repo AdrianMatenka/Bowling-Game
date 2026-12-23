@@ -230,7 +230,6 @@ func _show_player_details() -> void:
 		if index == 0:
 			ip_field.text = "192.168.1.100"
 		ip_field.custom_minimum_size = Vector2(220, 40)
-		ip_field.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
 		_style_line_edit(ip_field)
 		ip_column.add_child(ip_field)
 		_ip_fields.append(ip_field)
@@ -370,8 +369,6 @@ func _make_mode_card(title_text: String, description_text: String, status_text: 
 func _start_game() -> void:
 	var validation_error := _validate_player_fields()
 	if not validation_error.is_empty():
-		_message_label.text = validation_error
-		_show_player_details()
 		_message_label.text = validation_error
 		return
 
