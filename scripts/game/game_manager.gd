@@ -44,7 +44,7 @@ var _turn_label: Label
 
 
 func _ready() -> void:
-	GameSession.session_started.connect(_on_game_session_started)
+	GameSessionData.session_started.connect(_on_game_session_started)
 	bowling_controller.position_axis_changed.connect(_on_position_axis_changed)
 	bowling_controller.aim_mode_changed.connect(_on_aim_mode_changed)
 	bowling_controller.aim_adjusted.connect(_on_aim_adjusted)
@@ -61,7 +61,7 @@ func _ready() -> void:
 	set_physics_process(false)
 
 	# Supports running the gameplay scene directly during development.
-	if GameSession.is_started:
+	if GameSessionData.is_started:
 		_initialize_game_session()
 
 
@@ -72,7 +72,7 @@ func _on_game_session_started() -> void:
 func _initialize_game_session() -> void:
 	if _session_initialized:
 		return
-	if GameSession.players.is_empty():
+	if GameSessionData.players.is_empty():
 		push_error("Cannot initialize bowling game without players.")
 		return
 
@@ -82,23 +82,23 @@ func _initialize_game_session() -> void:
 	tenth_second_rolls.clear()
 	players_completed_frame = 0
 
-	for _player in GameSession.players:
+	for _player in GameSessionData.players:
 		player_scores.append(BowlingScore.new())
 		tenth_first_rolls.append(0)
 		tenth_second_rolls.append(0)
 
-	GameSession.set_current_player(0)
+	GameSessionData.set_current_player(0)
 	ball.aim_angle_radians = deg_to_rad(prepared_aim_angle_degrees)
 	_turn_panel.visible = true
 	_update_turn_hud()
 	set_physics_process(true)
 
-	var first_player: PlayerData = GameSession.get_current_player()
+	var first_player: PlayerData = GameSessionData.get_current_player()
 	bowling_controller.connect_to_player(first_player.controller_ip)
 
 	print("============================")
 	print("BOWLING GAME STARTED")
-	print("Players: ", GameSession.players.size())
+	print("Players: ", GameSessionData.players.size())
 	print("First player: ", first_player.display_name)
 	print("============================")
 
@@ -124,7 +124,7 @@ func check_for_launch() -> void:
 		reset_throw_tracking()
 		_update_turn_hud()
 		print(
-			"Player ", GameSession.get_current_player().display_name,
+			"Player ", GameSessionData.get_current_player().display_name,
 			" | Frame ", frame_number, " | Throw ", throw_number, " started"
 		)
 
@@ -182,8 +182,8 @@ func resolve_throw() -> void:
 
 	var standing_pins = pin_formation.get_standing_pins()
 	var knocked_down = clampi(pins_before_throw - standing_pins, 0, pins_before_throw)
-	var player_index := GameSession.current_player_index
-	var current_player: PlayerData = GameSession.get_current_player()
+	var player_index := GameSessionData.current_player_index
+	var current_player: PlayerData = GameSessionData.get_current_player()
 
 	player_scores[player_index].record_roll(knocked_down)
 
@@ -208,7 +208,7 @@ func resolve_normal_frame(knocked_down: int, standing_pins: int) -> void:
 	reset_aim_direction()
 
 	if throw_number == 1 and knocked_down == 10:
-		print("STRIKE by ", GameSession.get_current_player().display_name, "!")
+		print("STRIKE by ", GameSessionData.get_current_player().display_name, "!")
 		await complete_current_player_frame()
 		return
 
@@ -217,7 +217,7 @@ func resolve_normal_frame(knocked_down: int, standing_pins: int) -> void:
 		pins_before_throw = standing_pins
 		game_state = GameState.READY
 		_update_turn_hud()
-		print("Second throw ready for ", GameSession.get_current_player().display_name)
+		print("Second throw ready for ", GameSessionData.get_current_player().display_name)
 		return
 
 	if standing_pins == 0:
@@ -229,7 +229,7 @@ func resolve_normal_frame(knocked_down: int, standing_pins: int) -> void:
 
 
 func resolve_tenth_frame(knocked_down: int, standing_pins: int) -> void:
-	var player_index := GameSession.current_player_index
+	var player_index := GameSessionData.current_player_index
 
 	if throw_number == 1:
 		tenth_first_rolls[player_index] = knocked_down
@@ -246,7 +246,7 @@ func resolve_tenth_frame(knocked_down: int, standing_pins: int) -> void:
 		throw_number = 2
 		game_state = GameState.READY
 		_update_turn_hud()
-		print("Tenth frame: second throw ready for ", GameSession.get_current_player().display_name)
+		print("Tenth frame: second throw ready for ", GameSessionData.get_current_player().display_name)
 		return
 
 	if throw_number == 2:
@@ -264,7 +264,7 @@ func resolve_tenth_frame(knocked_down: int, standing_pins: int) -> void:
 				pins_before_throw = standing_pins
 			game_state = GameState.READY
 			_update_turn_hud()
-			print("Tenth frame: bonus throw ready for ", GameSession.get_current_player().display_name)
+			print("Tenth frame: bonus throw ready for ", GameSessionData.get_current_player().display_name)
 			return
 
 		if tenth_first_rolls[player_index] + tenth_second_rolls[player_index] == 10:
@@ -274,7 +274,7 @@ func resolve_tenth_frame(knocked_down: int, standing_pins: int) -> void:
 			throw_number = 3
 			game_state = GameState.READY
 			_update_turn_hud()
-			print("Tenth frame: bonus throw ready for ", GameSession.get_current_player().display_name)
+			print("Tenth frame: bonus throw ready for ", GameSessionData.get_current_player().display_name)
 			return
 
 		await complete_current_player_game()
@@ -289,7 +289,7 @@ func resolve_tenth_frame(knocked_down: int, standing_pins: int) -> void:
 
 func complete_current_player_frame() -> void:
 	players_completed_frame += 1
-	if players_completed_frame >= GameSession.players.size():
+	if players_completed_frame >= GameSessionData.players.size():
 		players_completed_frame = 0
 		if frame_number >= 10:
 			finish_game()
@@ -302,7 +302,7 @@ func complete_current_player_frame() -> void:
 
 func complete_current_player_game() -> void:
 	players_completed_frame += 1
-	if players_completed_frame >= GameSession.players.size():
+	if players_completed_frame >= GameSessionData.players.size():
 		finish_game()
 		return
 
@@ -310,7 +310,7 @@ func complete_current_player_game() -> void:
 
 
 func prepare_next_player() -> void:
-	GameSession.advance_turn()
+	GameSessionData.advance_turn()
 	ball.reset_ball()
 	reset_aim_direction()
 	await pin_formation.reset_formation()
@@ -320,7 +320,7 @@ func prepare_next_player() -> void:
 	game_state = GameState.READY
 	reset_throw_tracking()
 
-	var next_player: PlayerData = GameSession.get_current_player()
+	var next_player: PlayerData = GameSessionData.get_current_player()
 	bowling_controller.connect_to_player(next_player.controller_ip)
 	_update_turn_hud()
 	print("Next player: ", next_player.display_name, " | controller: ", next_player.controller_ip)
@@ -328,7 +328,7 @@ func prepare_next_player() -> void:
 
 func advance_frame() -> void:
 	await pin_formation.reset_formation()
-	GameSession.set_current_player(0)
+	GameSessionData.set_current_player(0)
 
 	frame_number += 1
 	throw_number = 1
@@ -338,7 +338,7 @@ func advance_frame() -> void:
 	game_state = GameState.READY
 	reset_throw_tracking()
 
-	var first_player: PlayerData = GameSession.get_current_player()
+	var first_player: PlayerData = GameSessionData.get_current_player()
 	bowling_controller.connect_to_player(first_player.controller_ip)
 	_update_turn_hud()
 
@@ -355,8 +355,8 @@ func finish_game() -> void:
 	print("          GAME OVER")
 	print("================================")
 
-	for index in range(GameSession.players.size()):
-		var player: PlayerData = GameSession.players[index]
+	for index in range(GameSessionData.players.size()):
+		var player: PlayerData = GameSessionData.players[index]
 		var final_score := player_scores[index].calculate_score()
 		print(player.display_name, ": ", final_score)
 
@@ -405,20 +405,20 @@ func _create_turn_hud() -> void:
 
 
 func _update_turn_hud() -> void:
-	if _turn_label == null or GameSession.players.is_empty():
+	if _turn_label == null or GameSessionData.players.is_empty():
 		return
 
 	if game_state == GameState.GAME_OVER:
 		_turn_label.text = "PARTIA ZAKOŃCZONA"
 		return
 
-	var player_index := GameSession.current_player_index
-	var player: PlayerData = GameSession.get_current_player()
+	var player_index := GameSessionData.current_player_index
+	var player: PlayerData = GameSessionData.get_current_player()
 	var score_value := player_scores[player_index].calculate_score()
 	_turn_label.text = "%s  ·  GRACZ %d/%d  ·  RUNDA %d/10  ·  RZUT %d  ·  %d PKT" % [
 		player.display_name,
 		player_index + 1,
-		GameSession.players.size(),
+		GameSessionData.players.size(),
 		frame_number,
 		throw_number,
 		score_value
@@ -487,7 +487,7 @@ func _on_throw_requested(strength: float, hook: float) -> void:
 
 	bowling_controller.set_aim_mode(false)
 	ball.dpad_movement_axis = 0.0
-	print("Player: ", GameSession.get_current_player().display_name)
+	print("Player: ", GameSessionData.get_current_player().display_name)
 	print("Phone throw strength: ", strength)
 	print("Phone hook amount: ", hook)
 	print("Aim angle: ", prepared_aim_angle_degrees, " degrees")
