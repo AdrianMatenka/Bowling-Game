@@ -114,8 +114,8 @@ def add_noise_finish(mat, noise_scale=80.0, bump_strength=0.12, bump_distance=0.
         links.new(bump.outputs["Normal"], shader.inputs["Normal"])
 
 
-def add_wood_grain(mat, tones, roughness_range=(0.22, 0.31)):
-    """Create long, restrained maple grain running in the direction of the lane."""
+def add_wood_grain(mat, tones, roughness_range=(0.28, 0.36)):
+    """Create restrained, elongated maple grain without repetitive wave bands."""
     nodes = mat.node_tree.nodes
     links = mat.node_tree.links
     shader = get_principled(mat)
@@ -126,48 +126,46 @@ def add_wood_grain(mat, tones, roughness_range=(0.22, 0.31)):
     texcoord.location = (-900, 100)
     mapping = nodes.new("ShaderNodeMapping")
     mapping.location = (-700, 100)
-    # Generated coordinates are normalized per object. Keep the grain subtle and
-    # almost perfectly straight so the long boards read as maple, not flowing stripes.
-    mapping.inputs["Scale"].default_value = (1.35, 0.10, 1.0)
+    # X spans the board width; Y follows its length. Low Y scale stretches
+    # the noise into long, subtle fibers running down the lane.
+    mapping.inputs["Scale"].default_value = (2.0, 0.12, 1.0)
     links.new(texcoord.outputs["Generated"], mapping.inputs["Vector"])
 
-    wave = nodes.new("ShaderNodeTexWave")
-    wave.location = (-470, 160)
-    wave.wave_type = "BANDS"
-    wave.bands_direction = "X"
-    wave.inputs["Scale"].default_value = 7.0
-    wave.inputs["Distortion"].default_value = 0.18
-    wave.inputs["Detail"].default_value = 1.0
-    wave.inputs["Detail Scale"].default_value = 1.0
-    wave.inputs["Detail Roughness"].default_value = 0.35
-    links.new(mapping.outputs["Vector"], wave.inputs["Vector"])
+    grain = nodes.new("ShaderNodeTexNoise")
+    grain.location = (-460, 160)
+    grain.inputs["Scale"].default_value = 5.5
+    grain.inputs["Detail"].default_value = 2.2
+    grain.inputs["Roughness"].default_value = 0.52
+    grain.inputs["Distortion"].default_value = 0.12
+    links.new(mapping.outputs["Vector"], grain.inputs["Vector"])
 
     ramp = nodes.new("ShaderNodeValToRGB")
     ramp.location = (-220, 180)
     first_stop = ramp.color_ramp.elements[0]
     last_stop = ramp.color_ramp.elements[1]
-    mid_stop = ramp.color_ramp.elements.new(0.48)
-    first_stop.position = 0.18
+    mid_stop = ramp.color_ramp.elements.new(0.50)
+    first_stop.position = 0.20
     first_stop.color = (*tones[0], 1.0)
     mid_stop.position = 0.50
     mid_stop.color = (*tones[1], 1.0)
-    last_stop.position = 0.82
+    last_stop.position = 0.80
     last_stop.color = (*tones[2], 1.0)
     ramp.color_ramp.interpolation = "EASE"
-    links.new(wave.outputs["Fac"], ramp.inputs["Fac"])
+    links.new(grain.outputs["Fac"], ramp.inputs["Fac"])
     links.new(ramp.outputs["Color"], shader.inputs["Base Color"])
 
+    # Fine surface variation is deliberately almost imperceptible.
     fine_noise = nodes.new("ShaderNodeTexNoise")
-    fine_noise.location = (-470, -160)
-    fine_noise.inputs["Scale"].default_value = 90.0
+    fine_noise.location = (-460, -160)
+    fine_noise.inputs["Scale"].default_value = 115.0
     fine_noise.inputs["Detail"].default_value = 1.5
     fine_noise.inputs["Roughness"].default_value = 0.55
     links.new(mapping.outputs["Vector"], fine_noise.inputs["Vector"])
 
     bump = nodes.new("ShaderNodeBump")
     bump.location = (-190, -170)
-    bump.inputs["Strength"].default_value = 0.035
-    bump.inputs["Distance"].default_value = 0.0012
+    bump.inputs["Strength"].default_value = 0.018
+    bump.inputs["Distance"].default_value = 0.00045
     links.new(fine_noise.outputs["Fac"], bump.inputs["Height"])
     links.new(bump.outputs["Normal"], shader.inputs["Normal"])
 
