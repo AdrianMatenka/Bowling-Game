@@ -26,7 +26,7 @@ const NEUTRAL_GYRO_YAW = 0.6862
 @export var maximum_swing_value: float = 230.0
 
 # Minimalna siła dopuszczająca wykonanie rzutu.
-@export_range(0.0, 1.0) var minimum_throw_strength: float = 0.55
+@export_range(0.0, 1.0) var minimum_throw_strength: float = 0.30
 
 # Phone tilt mapping for the bowling hook.
 @export_range(0.0, 15.0) var tilt_dead_zone_degrees: float = 1.0
@@ -308,20 +308,27 @@ func calculate_hook_amount() -> float:
 	var measured_angle = rad_to_deg(atan2(-acc_y, -acc_x))
 	var tilt_angle = wrapf(measured_angle - neutral_tilt_angle_degrees, -180.0, 180.0)
 	var absolute_angle = absf(tilt_angle)
+	var hook_value = 0.0
 
-	if absolute_angle <= tilt_dead_zone_degrees:
-		return 0.0
+	if absolute_angle > tilt_dead_zone_degrees:
+		var usable_angle = minf(absolute_angle, maximum_hook_tilt_degrees)
+		var normalized = inverse_lerp(
+			tilt_dead_zone_degrees,
+			maximum_hook_tilt_degrees,
+			usable_angle
+		)
+		# Curved response reduces hook from small phone tilts.
+		hook_value = signf(tilt_angle) * pow(
+			clampf(normalized, 0.0, 1.0),
+			hook_response_power
+		)
 
-	var usable_angle = minf(absolute_angle, maximum_hook_tilt_degrees)
-	var normalized = inverse_lerp(
-		tilt_dead_zone_degrees,
-		maximum_hook_tilt_degrees,
-		usable_angle
+	print(
+		"PHONE TILT | measured: ", snappedf(measured_angle, 0.1),
+		" deg | offset: ", snappedf(tilt_angle, 0.1),
+		" deg | hook: ", snappedf(hook_value, 0.001)
 	)
-	# A wider tilt range and a curved response make small hand movements
-	# produce much smaller hook values while preserving full control at larger tilts.
-	var softened_response = pow(clampf(normalized, 0.0, 1.0), hook_response_power)
-	return signf(tilt_angle) * softened_response
+	return hook_value
 
 
 func reset_swing_state():
