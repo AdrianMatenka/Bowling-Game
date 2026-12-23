@@ -395,11 +395,11 @@ func _start_game() -> void:
 		_message_label.text = "Wróć do danych graczy i sprawdź konfigurację."
 		return
 
-	GameSession.reset()
-	GameSession.game_mode_id = _selected_mode
+	GameSessionData.reset()
+	GameSessionData.game_mode_id = _selected_mode
 
 	for index in range(_player_count):
-		var player = GameSession.add_player(
+		var player = GameSessionData.add_player(
 			_player_names[index],
 			_player_ips[index]
 		)
@@ -407,7 +407,7 @@ func _start_game() -> void:
 			_message_label.text = "Nie udało się zapisać danych gracza %d." % (index + 1)
 			return
 
-	if not GameSession.start():
+	if not GameSessionData.start():
 		_message_label.text = "Nie udało się rozpocząć sesji. Sprawdź dane graczy."
 		return
 
