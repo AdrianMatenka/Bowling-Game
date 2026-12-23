@@ -15,6 +15,7 @@ this to Godot's Y-up / Z-forward convention.
 from pathlib import Path
 import math
 import random
+import tempfile
 import bpy
 from mathutils import Matrix, Vector
 
@@ -52,6 +53,441 @@ def material(name, color, roughness=0.5, metallic=0.0, emission=None, emission_s
         if strength:
             strength.default_value = emission_strength
     return m
+
+
+def get_principled(mat):
+    return next((node for node in mat.node_tree.nodes if node.bl_idname == "ShaderNodeBsdfPrincipled"), None)
+
+
+def set_shader_value(shader, names, value):
+    for name in names:
+        socket = shader.inputs.get(name)
+        if socket is not None:
+            socket.default_value = value
+            return
+
+
+def add_noise_finish(mat, noise_scale=80.0, bump_strength=0.12, bump_distance=0.008,
+                     roughness_range=None, color_range=None, detail=3.0):
+    """Add subtle micro-surface detail while preserving the material's base color fallback."""
+    nodes = mat.node_tree.nodes
+    links = mat.node_tree.links
+    shader = get_principled(mat)
+    if shader is None:
+        return
+
+    texcoord = nodes.new("ShaderNodeTexCoord")
+    texcoord.location = (-760, 40)
+    noise = nodes.new("ShaderNodeTexNoise")
+    noise.location = (-540, 40)
+    noise.inputs["Scale"].default_value = noise_scale
+    noise.inputs["Detail"].default_value = detail
+    noise.inputs["Roughness"].default_value = 0.68
+    links.new(texcoord.outputs["Generated"], noise.inputs["Vector"])
+
+    if color_range:
+        ramp = nodes.new("ShaderNodeValToRGB")
+        ramp.location = (-270, 180)
+        ramp.color_ramp.elements[0].position = 0.18
+        ramp.color_ramp.elements[0].color = (*color_range[0], 1.0)
+        ramp.color_ramp.elements[1].position = 0.82
+        ramp.color_ramp.elements[1].color = (*color_range[1], 1.0)
+        links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
+        links.new(ramp.outputs["Color"], shader.inputs["Base Color"])
+
+    if roughness_range:
+        rough_map = nodes.new("ShaderNodeMapRange")
+        rough_map.location = (-270, -40)
+        rough_map.inputs["From Min"].default_value = 0.0
+        rough_map.inputs["From Max"].default_value = 1.0
+        rough_map.inputs["To Min"].default_value = roughness_range[0]
+        rough_map.inputs["To Max"].default_value = roughness_range[1]
+        links.new(noise.outputs["Fac"], rough_map.inputs["Value"])
+        links.new(rough_map.outputs["Result"], shader.inputs["Roughness"])
+
+    if bump_strength > 0.0 and bump_distance > 0.0:
+        bump = nodes.new("ShaderNodeBump")
+        bump.location = (-30, -220)
+        bump.inputs["Strength"].default_value = bump_strength
+        bump.inputs["Distance"].default_value = bump_distance
+        links.new(noise.outputs["Fac"], bump.inputs["Height"])
+        links.new(bump.outputs["Normal"], shader.inputs["Normal"])
+
+
+def add_wood_grain(mat, tones, roughness_range=(0.28, 0.36)):
+    """Create restrained, elongated maple grain without repetitive wave bands."""
+    nodes = mat.node_tree.nodes
+    links = mat.node_tree.links
+    shader = get_principled(mat)
+    if shader is None:
+        return
+
+    texcoord = nodes.new("ShaderNodeTexCoord")
+    texcoord.location = (-900, 100)
+    mapping = nodes.new("ShaderNodeMapping")
+    mapping.location = (-700, 100)
+    # X spans the board width; Y follows its length. Low Y scale stretches
+    # the noise into long, subtle fibers running down the lane.
+    mapping.inputs["Scale"].default_value = (2.0, 0.12, 1.0)
+    links.new(texcoord.outputs["Generated"], mapping.inputs["Vector"])
+
+    grain = nodes.new("ShaderNodeTexNoise")
+    grain.location = (-460, 160)
+    grain.inputs["Scale"].default_value = 5.5
+    grain.inputs["Detail"].default_value = 2.2
+    grain.inputs["Roughness"].default_value = 0.52
+    grain.inputs["Distortion"].default_value = 0.12
+    links.new(mapping.outputs["Vector"], grain.inputs["Vector"])
+
+    ramp = nodes.new("ShaderNodeValToRGB")
+    ramp.location = (-220, 180)
+    first_stop = ramp.color_ramp.elements[0]
+    last_stop = ramp.color_ramp.elements[1]
+    mid_stop = ramp.color_ramp.elements.new(0.50)
+    first_stop.position = 0.20
+    first_stop.color = (*tones[0], 1.0)
+    mid_stop.position = 0.50
+    mid_stop.color = (*tones[1], 1.0)
+    last_stop.position = 0.80
+    last_stop.color = (*tones[2], 1.0)
+    ramp.color_ramp.interpolation = "EASE"
+    links.new(grain.outputs["Fac"], ramp.inputs["Fac"])
+    links.new(ramp.outputs["Color"], shader.inputs["Base Color"])
+
+    # Fine surface variation is deliberately almost imperceptible.
+    fine_noise = nodes.new("ShaderNodeTexNoise")
+    fine_noise.location = (-460, -160)
+    fine_noise.inputs["Scale"].default_value = 115.0
+    fine_noise.inputs["Detail"].default_value = 1.5
+    fine_noise.inputs["Roughness"].default_value = 0.55
+    links.new(mapping.outputs["Vector"], fine_noise.inputs["Vector"])
+
+    bump = nodes.new("ShaderNodeBump")
+    bump.location = (-190, -170)
+    bump.inputs["Strength"].default_value = 0.018
+    bump.inputs["Distance"].default_value = 0.00045
+    links.new(fine_noise.outputs["Fac"], bump.inputs["Height"])
+    links.new(bump.outputs["Normal"], shader.inputs["Normal"])
+
+    rough_map = nodes.new("ShaderNodeMapRange")
+    rough_map.location = (-190, -370)
+    rough_map.inputs["From Min"].default_value = 0.0
+    rough_map.inputs["From Max"].default_value = 1.0
+    rough_map.inputs["To Min"].default_value = roughness_range[0]
+    rough_map.inputs["To Max"].default_value = roughness_range[1]
+    links.new(fine_noise.outputs["Fac"], rough_map.inputs["Value"])
+    links.new(rough_map.outputs["Result"], shader.inputs["Roughness"])
+
+
+def add_coat(mat, weight=0.28, roughness=0.18):
+    shader = get_principled(mat)
+    if shader is None:
+        return
+    set_shader_value(shader, ("Coat Weight", "Clearcoat"), weight)
+    set_shader_value(shader, ("Coat Roughness", "Clearcoat Roughness"), roughness)
+
+
+def detach_procedural_links_for_gltf():
+    """Temporarily expose Principled fallback values for glTF's limited material model."""
+    detached = []
+    for mat in bpy.data.materials:
+        if not mat.use_nodes:
+            continue
+        shader = get_principled(mat)
+        if shader is None:
+            continue
+        for input_name in ("Base Color", "Roughness", "Normal"):
+            socket = shader.inputs.get(input_name)
+            if socket is None:
+                continue
+            for link in list(socket.links):
+                detached.append((mat.node_tree, link.from_socket, socket))
+                mat.node_tree.links.remove(link)
+    return detached
+
+
+def restore_procedural_links(detached):
+    for node_tree, source_socket, target_socket in detached:
+        node_tree.links.new(source_socket, target_socket)
+
+
+
+def collect_mesh_materials(mesh_objects):
+    """Return unique node materials used by bakeable mesh objects."""
+    materials = {}
+    for obj in mesh_objects:
+        for mat in obj.data.materials:
+            if mat is not None:
+                mat.use_nodes = True
+                materials[mat.name] = mat
+    result = list(materials.values())
+    if not result:
+        raise RuntimeError("No mesh materials were found for the bowling hall bake.")
+    for mat in result:
+        if get_principled(mat) is None:
+            raise RuntimeError("Material has no Principled BSDF: " + mat.name)
+    return result
+
+
+def prepare_bake_uv_atlas(mesh_objects):
+    """Create one non-overlapping UV atlas across all mesh objects without joining them."""
+    for obj in mesh_objects:
+        if obj.data.users > 1:
+            obj.data = obj.data.copy()
+        for uv_layer in list(obj.data.uv_layers):
+            obj.data.uv_layers.remove(uv_layer)
+        obj.data.uv_layers.new(name="UVMap")
+
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in mesh_objects:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = mesh_objects[0]
+
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(island_margin=0.001)
+    # Pack in multi-object Edit Mode so islands from different objects never overlap.
+    bpy.ops.uv.pack_islands(rotate=True, margin=0.004)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def create_bake_image(name, size, colorspace):
+    image = bpy.data.images.new(
+        name=name,
+        width=size,
+        height=size,
+        alpha=True,
+        float_buffer=False,
+    )
+    image.colorspace_settings.name = colorspace
+    image.alpha_mode = "STRAIGHT"
+    return image
+
+
+def create_bake_target_nodes(materials, image, label):
+    """Add an active Image Texture target to every material that participates in baking."""
+    targets = {}
+    for mat in materials:
+        nodes = mat.node_tree.nodes
+        for node in nodes:
+            node.select = False
+        target = nodes.new("ShaderNodeTexImage")
+        target.name = "Bake Target | " + label
+        target.label = "BAKE TARGET | " + label
+        target.image = image
+        target.select = True
+        nodes.active = target
+        targets[mat.name] = target
+    return targets
+
+
+def activate_bake_targets(materials, targets):
+    for mat in materials:
+        nodes = mat.node_tree.nodes
+        for node in nodes:
+            node.select = False
+        target = targets[mat.name]
+        target.select = True
+        nodes.active = target
+
+
+def save_bake_image(image, filepath):
+    image.filepath_raw = str(filepath)
+    image.file_format = "PNG"
+    image.save()
+    # Keep the baked pixels available to Blender while GLB export reads the PNG.
+    image.pack()
+
+
+def bake_roughness_atlas(mesh_objects, materials, targets, image):
+    """Bake the procedural Principled roughness input as an emission grayscale pass."""
+    activate_bake_targets(materials, targets)
+    temporary_nodes = []
+    restored_links = []
+
+    try:
+        for mat in materials:
+            tree = mat.node_tree
+            shader = get_principled(mat)
+            output = next(
+                (
+                    node for node in tree.nodes
+                    if node.bl_idname == "ShaderNodeOutputMaterial" and node.is_active_output
+                ),
+                None,
+            )
+            if output is None:
+                output = next(
+                    (node for node in tree.nodes if node.bl_idname == "ShaderNodeOutputMaterial"),
+                    None,
+                )
+            if output is None:
+                raise RuntimeError("Material has no Material Output node: " + mat.name)
+
+            surface = output.inputs["Surface"]
+            for link in list(surface.links):
+                restored_links.append((tree, link.from_socket, surface))
+                tree.links.remove(link)
+
+            emission = tree.nodes.new("ShaderNodeEmission")
+            emission.name = "Temporary Roughness Bake Output"
+            emission.inputs["Strength"].default_value = 1.0
+
+            roughness_input = shader.inputs["Roughness"]
+            if roughness_input.is_linked:
+                tree.links.new(roughness_input.links[0].from_socket, emission.inputs["Color"])
+            else:
+                emission.inputs["Color"].default_value = (roughness_input.default_value,) * 3 + (1.0,)
+
+            tree.links.new(emission.outputs["Emission"], surface)
+            temporary_nodes.append((tree, emission))
+
+        bpy.context.scene.render.bake.use_pass_color = True
+        bpy.context.scene.render.bake.use_pass_direct = False
+        bpy.context.scene.render.bake.use_pass_indirect = False
+        bpy.ops.object.bake(
+            type="EMIT",
+            margin=16,
+            margin_type="EXTEND",
+            use_clear=True,
+            target="IMAGE_TEXTURES",
+        )
+    finally:
+        for tree, emission in temporary_nodes:
+            for link in list(emission.outputs["Emission"].links):
+                tree.links.remove(link)
+            tree.nodes.remove(emission)
+        for tree, source_socket, target_socket in restored_links:
+            tree.links.new(source_socket, target_socket)
+
+
+def bake_pbr_atlases(mesh_objects, materials, temp_dir):
+    """Bake base color, roughness and tangent-space normals into shared GLB atlases."""
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 16
+    scene.render.bake.margin = 16
+    scene.render.bake.margin_type = "EXTEND"
+
+    # Preserve the original material nodes and each object's Generated coordinates.
+    # Only UVs and temporary bake targets are added after the editable .blend is saved.
+    prepare_bake_uv_atlas(mesh_objects)
+
+    base_color = create_bake_image("BowlingHall_BaseColor", 2048, "sRGB")
+    roughness = create_bake_image("BowlingHall_Roughness", 1024, "Non-Color")
+    normal = create_bake_image("BowlingHall_Normal", 2048, "Non-Color")
+
+    base_targets = create_bake_target_nodes(materials, base_color, "Base Color")
+    activate_bake_targets(materials, base_targets)
+    scene.render.bake.use_pass_color = True
+    scene.render.bake.use_pass_direct = False
+    scene.render.bake.use_pass_indirect = False
+    bpy.ops.object.bake(
+        type="DIFFUSE",
+        pass_filter={"COLOR"},
+        margin=16,
+        margin_type="EXTEND",
+        use_clear=True,
+        target="IMAGE_TEXTURES",
+    )
+    save_bake_image(base_color, Path(temp_dir) / "BowlingHall_BaseColor.png")
+
+    rough_targets = create_bake_target_nodes(materials, roughness, "Roughness")
+    bake_roughness_atlas(mesh_objects, materials, rough_targets, roughness)
+    save_bake_image(roughness, Path(temp_dir) / "BowlingHall_Roughness.png")
+
+    normal_targets = create_bake_target_nodes(materials, normal, "Normal")
+    activate_bake_targets(materials, normal_targets)
+    bpy.ops.object.bake(
+        type="NORMAL",
+        normal_space="TANGENT",
+        margin=16,
+        margin_type="EXTEND",
+        use_clear=True,
+        target="IMAGE_TEXTURES",
+    )
+    save_bake_image(normal, Path(temp_dir) / "BowlingHall_Normal.png")
+
+    print("Baked PBR atlases: 2048px base color, 1024px roughness, 2048px tangent normals")
+    return {
+        "base_color": base_color,
+        "roughness": roughness,
+        "normal": normal,
+    }
+
+
+def make_gltf_baked_material(source_mat, atlases):
+    """Create a glTF-safe material that uses baked PBR atlases and keeps scalar settings."""
+    baked_mat = source_mat.copy()
+    baked_mat.name = source_mat.name + " | Godot Baked"
+    tree = baked_mat.node_tree
+    nodes = tree.nodes
+    shader = get_principled(baked_mat)
+    output = next(
+        (
+            node for node in nodes
+            if node.bl_idname == "ShaderNodeOutputMaterial" and node.is_active_output
+        ),
+        None,
+    )
+    if output is None:
+        output = next((node for node in nodes if node.bl_idname == "ShaderNodeOutputMaterial"), None)
+    if shader is None or output is None:
+        raise RuntimeError("Cannot create glTF material from: " + source_mat.name)
+
+    # Strip Blender-only procedural nodes from the export copy, not from the source .blend.
+    for node in list(nodes):
+        if node not in (shader, output):
+            nodes.remove(node)
+
+    for socket_name in ("Base Color", "Roughness", "Normal"):
+        socket = shader.inputs.get(socket_name)
+        if socket is not None:
+            for link in list(socket.links):
+                tree.links.remove(link)
+
+    for link in list(output.inputs["Surface"].links):
+        tree.links.remove(link)
+    tree.links.new(shader.outputs["BSDF"], output.inputs["Surface"])
+
+    uv_node = nodes.new("ShaderNodeUVMap")
+    uv_node.uv_map = "UVMap"
+    uv_node.label = "Baked UV Atlas"
+
+    def add_atlas_texture(name, image):
+        texture = nodes.new("ShaderNodeTexImage")
+        texture.name = name
+        texture.label = name
+        texture.image = image
+        texture.interpolation = "Linear"
+        texture.extension = "EXTEND"
+        tree.links.new(uv_node.outputs["UV"], texture.inputs["Vector"])
+        return texture
+
+    color_texture = add_atlas_texture("Baked Base Color", atlases["base_color"])
+    rough_texture = add_atlas_texture("Baked Roughness", atlases["roughness"])
+    normal_texture = add_atlas_texture("Baked Tangent Normal", atlases["normal"])
+    normal_map = nodes.new("ShaderNodeNormalMap")
+    normal_map.space = "TANGENT"
+    normal_map.inputs["Strength"].default_value = 1.0
+
+    tree.links.new(color_texture.outputs["Color"], shader.inputs["Base Color"])
+    tree.links.new(rough_texture.outputs["Color"], shader.inputs["Roughness"])
+    tree.links.new(normal_texture.outputs["Color"], normal_map.inputs["Color"])
+    tree.links.new(normal_map.outputs["Normal"], shader.inputs["Normal"])
+    return baked_mat
+
+
+def apply_gltf_baked_materials(mesh_objects, materials, atlases):
+    replacements = {
+        mat.name: make_gltf_baked_material(mat, atlases)
+        for mat in materials
+    }
+    for obj in mesh_objects:
+        for slot_index, mat in enumerate(obj.data.materials):
+            if mat is not None and mat.name in replacements:
+                obj.data.materials[slot_index] = replacements[mat.name]
+
 
 def cube(name, loc, scale, mat, bevel=0.0):
     bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
@@ -156,24 +592,95 @@ def make_pin(name, loc, white, red):
     return obj
 
 def make_ball_rack(x, y, metal, dark, ball_mats):
-    # Compact return stand: two rails, four legs and three decorative balls.
-    # A compact, open ball-return rack. Balls rest on two padded rails at visible height.
-    rail_z = 0.43
-    for xx in (x - 0.24, x + 0.24):
-        cylinder_between("BallRack_Rail", (xx, y - 0.68, rail_z), (xx, y + 0.68, rail_z), 0.045, dark)
-    for xx in (x - 0.24, x + 0.24):
+    """Build a grounded, three-ball return stand with actual support under each ball."""
+    base_z = 0.07
+    rail_z = 0.315
+    rail_x = 0.078
+    ball_radius = 0.112
+
+    # The broad foot now sits flush on the room floor instead of hovering above it.
+    cube("BallRack_Base", (x, y, base_z), (0.78, 1.56, 0.16), dark, 0.055)
+    for xx in (x - 0.245, x + 0.245):
         for yy in (y - 0.58, y + 0.58):
-            cylinder_between("BallRack_Leg", (xx, yy, 0.06), (xx, yy, rail_z), 0.028, metal)
-    cube("BallRack_Foot", (x, y, 0.055), (0.72, 1.52, 0.09), dark, 0.035)
-    for i, mat in enumerate(ball_mats):
+            cylinder_between("BallRack_Leg", (xx, yy, base_z + 0.08), (xx, yy, rail_z), 0.032, metal)
+
+    # Two padded longitudinal rails sit directly beneath the bowling balls.
+    for xx in (x - rail_x, x + rail_x):
+        cylinder_between(
+            "BallRack_Padded_Support",
+            (xx, y - 0.69, rail_z),
+            (xx, y + 0.69, rail_z),
+            0.043,
+            metal,
+        )
+    for yy in (y - 0.70, y + 0.70):
+        cylinder_between("BallRack_End_Stop", (x - 0.20, yy, rail_z), (x + 0.20, yy, rail_z), 0.025, metal)
+
+    # Balls now rest on the two rails instead of floating above the stand.
+    hole_mat = material("Ball | finger-hole recess", (0.009, 0.012, 0.019), 0.94)
+    for i, mat in enumerate(ball_mats[:3]):
         yy = y - 0.43 + i * 0.43
-        ball_radius = 0.105 + (i % 2) * 0.012
-        ball_z = rail_z + ball_radius * 0.72
-        sphere("Decorative_BowlingBall_%d" % (i + 1), (x, yy, ball_z), ball_radius, mat)
-        # Small dark finger-hole accents on the side facing the player.
-        hole = material("Temporary dark finger-hole", (0.012, 0.014, 0.022), 0.9)
-        for j, angle in enumerate((0.2, 2.3, 4.4)):
-            sphere("Ball_FingerHole", (x + ball_radius * 0.88, yy + 0.025 * math.cos(angle), ball_z + 0.025 * math.sin(angle)), 0.012, hole, 12, 8)
+        ball_z = rail_z + math.sqrt((ball_radius + 0.043) ** 2 - rail_x ** 2)
+        sphere("BowlingBall_On_Rack_%d" % (i + 1), (x, yy, ball_z), ball_radius, mat)
+        # Three small dark finger-hole details on the side facing the approach.
+        for angle in (0.2, 2.3, 4.4):
+            sphere(
+                "Ball_FingerHole",
+                (x + ball_radius * 0.88, yy + 0.025 * math.cos(angle), ball_z + 0.025 * math.sin(angle)),
+                0.011,
+                hole_mat,
+                12,
+                8,
+            )
+
+
+def make_pinsetter_recess(x, lane_number, frame_mat, dark_mat, glow_mat):
+    """A real-looking recessed pinsetter bay instead of a solid blocking wall."""
+    width = 1.34
+    front_y = -10.18
+    rear_y = -11.05
+    height = 2.35
+
+    # Deep dark cavity and recessed rear surface.
+    cube("Pinsetter_Recess_Back_%02d" % lane_number, (x, rear_y, height * 0.5), (width, 0.10, height), dark_mat, 0.025)
+    cube("Pinsetter_Recess_Shadow_%02d" % lane_number, (x, front_y - 0.38, 1.10), (width - 0.20, 0.08, 1.85), dark_mat, 0.018)
+
+    # Side jambs and top lintel define the opening; there is deliberately no full-height front wall.
+    for side in (-1, 1):
+        cube(
+            "Pinsetter_Recess_Jamb",
+            (x + side * (width * 0.5 - 0.07), front_y, height * 0.5),
+            (0.14, 0.92, height),
+            frame_mat,
+            0.035,
+        )
+    cube("Pinsetter_Recess_Header", (x, front_y, height - 0.07), (width, 0.92, 0.14), frame_mat, 0.035)
+    cube("Pinsetter_Recess_Sill", (x, front_y, 0.10), (width, 0.92, 0.18), frame_mat, 0.025)
+
+    # A few visible mechanical rollers and a service light add depth inside the niche.
+    for z in (0.52, 0.78):
+        cylinder_between(
+            "Pinsetter_Internal_Roller",
+            (x - 0.48, front_y - 0.18, z),
+            (x + 0.48, front_y - 0.18, z),
+            0.045,
+            frame_mat,
+        )
+    cube("Pinsetter_Recess_Light", (x, front_y + 0.02, 1.98), (0.68, 0.025, 0.035), glow_mat, 0.008)
+
+    # Compact lane number marker above the opening.
+    marker_mat = material("Pinsetter | lane marker", (0.10, 0.12, 0.15), 0.36, 0.45)
+    visible_face_y = front_y + 0.47
+    cube("Pinsetter_Lane_Number_Plate", (x, visible_face_y, 2.16), (0.34, 0.035, 0.15), marker_mat, 0.018)
+    make_wall_text(
+        "%02d" % lane_number,
+        (x, visible_face_y + 0.022, 2.16),
+        (-1, 0, 0),
+        (0, 1, 0),
+        0.095,
+        glow_mat,
+        "Pinsetter_Lane_Number",
+    )
 
 def make_monitor(x, y, z, frame, screen, cyan, pink):
     cube("Monitor_Housing", (x, y, z), (0.92, 0.12, 0.58), frame, 0.045)
@@ -216,9 +723,17 @@ def make_wall_art_panel(x, y, z, facing, frame_mat, panel_mat, accent_mat, title
     cube("Wall_Poster_Frame", (x, y, z), (0.12, 2.25, 1.45), frame_mat, 0.045)
     surface_x = x + (0.075 if facing == "left" else -0.075)
     cube("Wall_Poster_Surface", (surface_x, y, z), (0.025, 2.08, 1.28), panel_mat, 0.018)
-    # Colored graphic bands and a simple pin/ball motif.
-    for offset, mat in ((-0.42, accent_mat), (0.42, title_mat)):
-        cube("Poster_Graphic_Band", (surface_x + (0.018 if facing == "left" else -0.018), y + offset, z), (0.012, 1.82, 0.045), mat, 0.008)
+    # Subtle accent strips sit on the top and bottom edges of the poster.
+    # They must not run through the title or subtitle.
+    accent_x = surface_x + (0.018 if facing == "left" else -0.018)
+    for z_offset, mat in ((-0.54, accent_mat), (0.54, title_mat)):
+        cube(
+            "Poster_Graphic_Band",
+            (accent_x, y, z + z_offset),
+            (0.012, 1.78, 0.022),
+            mat,
+            0.008,
+        )
     # Text faces into the room and remains readable after the hall's
     # 180-degree scene rotation in Godot.
     if facing == "left":
@@ -238,27 +753,59 @@ def main():
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
 
-    wood = material("Lane | honey maple", (0.48, 0.255, 0.105), 0.27)
-    approach = material("Approach | maple satin", (0.56, 0.33, 0.16), 0.34)
-    gutter = material("Gutters | brushed graphite", (0.055, 0.065, 0.075), 0.30, 0.72)
-    dark = material("Structure | charcoal", (0.025, 0.032, 0.043), 0.48, 0.25)
-    metal = material("Structure | satin steel", (0.28, 0.31, 0.34), 0.28, 0.78)
-    floor = material("Floor | warm dark carpet", (0.075, 0.055, 0.052), 0.92)
-    wall = material("Walls | warm neutral", (0.48, 0.45, 0.40), 0.82)
-    brick = material("Columns | muted brick", (0.30, 0.105, 0.065), 0.86)
-    ceiling = material("Ceiling | midnight charcoal", (0.018, 0.021, 0.029), 0.92)
-    white = material("Pins | ivory", (0.90, 0.89, 0.82), 0.24)
-    red = material("Pins | red bands", (0.72, 0.018, 0.025), 0.25)
-    screen = material("Displays | black glass", (0.004, 0.009, 0.016), 0.16, 0.25)
-    cyan = material("Displays | cyan graphics", (0.01, 0.48, 0.72), 0.25, 0.0, (0.01, 0.55, 0.95), 2.5)
-    pink = material("Displays | magenta graphics", (0.72, 0.015, 0.18), 0.28, 0.0, (0.9, 0.01, 0.16), 1.8)
+    # Premium bowling palette: warm maple, graphite, satin steel and restrained neon.
+    wood = material("Lane | premium honey maple", (0.48, 0.255, 0.105), 0.25)
+    add_wood_grain(
+        wood,
+        ((0.37, 0.205, 0.105), (0.45, 0.265, 0.145), (0.53, 0.325, 0.19)),
+        (0.24, 0.32),
+    )
+
+    approach = material("Approach | satin maple", (0.52, 0.30, 0.135), 0.33)
+    add_wood_grain(
+        approach,
+        ((0.40, 0.235, 0.13), (0.48, 0.29, 0.17), (0.56, 0.35, 0.21)),
+        (0.32, 0.40),
+    )
+
+    gutter = material("Gutters | brushed graphite", (0.055, 0.065, 0.075), 0.30, 0.78)
+    add_noise_finish(gutter, 185.0, 0.16, 0.009, (0.26, 0.36))
+    dark = material("Structure | textured charcoal powder coat", (0.025, 0.032, 0.043), 0.48, 0.25)
+    add_noise_finish(dark, 95.0, 0.13, 0.006, (0.40, 0.54),
+                     ((0.018, 0.023, 0.031), (0.042, 0.052, 0.067)))
+    metal = material("Structure | brushed satin steel", (0.28, 0.31, 0.34), 0.28, 0.82)
+    add_noise_finish(metal, 210.0, 0.20, 0.010, (0.22, 0.34),
+                     ((0.19, 0.22, 0.25), (0.36, 0.39, 0.42)))
+    floor = material("Floor | graphite woven carpet", (0.075, 0.055, 0.052), 0.92)
+    add_noise_finish(floor, 260.0, 0.24, 0.018, (0.84, 0.98),
+                     ((0.035, 0.030, 0.031), (0.095, 0.070, 0.066)))
+    wall = material("Walls | warm fine plaster", (0.48, 0.45, 0.40), 0.82)
+    add_noise_finish(wall, 38.0, 0.12, 0.010, (0.76, 0.90),
+                     ((0.39, 0.37, 0.33), (0.53, 0.49, 0.43)))
+    brick = material("Columns | warm textured brick", (0.30, 0.105, 0.065), 0.86)
+    add_noise_finish(brick, 24.0, 0.26, 0.022, (0.78, 0.94),
+                     ((0.20, 0.065, 0.042), (0.38, 0.15, 0.095)))
+    ceiling = material("Ceiling | midnight acoustic panels", (0.018, 0.021, 0.029), 0.92)
+    add_noise_finish(ceiling, 68.0, 0.16, 0.012, (0.82, 0.96),
+                     ((0.012, 0.015, 0.022), (0.030, 0.035, 0.047)))
+    white = material("Pins | polished ivory resin", (0.90, 0.89, 0.82), 0.22)
+    add_noise_finish(white, 145.0, 0.025, 0.0015, (0.18, 0.25))
+    add_coat(white, 0.22, 0.16)
+    red = material("Pins | glossy red enamel", (0.72, 0.018, 0.025), 0.20)
+    add_coat(red, 0.30, 0.13)
+    screen = material("Displays | smoked black glass", (0.004, 0.009, 0.016), 0.12, 0.30)
+    add_coat(screen, 0.62, 0.10)
+    cyan = material("Displays | cyan LED", (0.01, 0.48, 0.72), 0.25, 0.0, (0.01, 0.55, 0.95), 2.5)
+    pink = material("Displays | magenta LED", (0.72, 0.015, 0.18), 0.28, 0.0, (0.9, 0.01, 0.16), 1.8)
     ball_mats = [
-        material("Ball | cobalt", (0.015, 0.06, 0.62), 0.16, 0.12),
-        material("Ball | ruby", (0.62, 0.018, 0.035), 0.19, 0.08),
-        material("Ball | amber", (0.68, 0.30, 0.035), 0.2, 0.08),
-        material("Ball | emerald", (0.025, 0.28, 0.11), 0.2, 0.08),
-        material("Ball | plum", (0.30, 0.035, 0.20), 0.2, 0.08),
+        material("Ball | cobalt high gloss", (0.015, 0.06, 0.62), 0.13, 0.10),
+        material("Ball | ruby high gloss", (0.62, 0.018, 0.035), 0.14, 0.08),
+        material("Ball | amber high gloss", (0.68, 0.30, 0.035), 0.15, 0.08),
+        material("Ball | emerald high gloss", (0.025, 0.28, 0.11), 0.15, 0.08),
+        material("Ball | plum high gloss", (0.30, 0.035, 0.20), 0.15, 0.08),
     ]
+    for ball_mat in ball_mats:
+        add_coat(ball_mat, 0.42, 0.12)
 
     # Architectural shell.
     cube("Hall_Floor", (0, 0, -0.22), (ROOM_WIDTH, ROOM_LENGTH, 0.42), floor, 0.08)
@@ -268,25 +815,34 @@ def main():
     cube("Right_Wall", (ROOM_WIDTH / 2, 0, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), wall, 0.04)
     cube("Front_Wall_Lintel", (0, ROOM_LENGTH / 2, ROOM_HEIGHT - 0.35), (ROOM_WIDTH, 0.25, 0.7), wall, 0.04)
 
-    # Seven lanes and their approaches, gutters and end caps.
+    # Seven fixed lanes, plus one continuous, flat wooden approach zone.
+    # The approach is shared across all lanes so there are no metal channels or
+    # raised edge trims where players stand and release the ball.
     lane_centers = [(i - CENTER_LANE) * LANE_PITCH for i in range(LANE_COUNT)]
+    approach_width = 11.8
+    cube(
+        "Approach_Floor",
+        (0, 11.25, 0.155),
+        (approach_width, APPROACH_LENGTH, 0.11),
+        approach,
+        0.025,
+    )
+
     for i, x in enumerate(lane_centers):
         cube("Lane_%02d_Wood" % (i + 1), (x, 0, 0.155), (LANE_WIDTH, LANE_LENGTH, 0.11), wood, 0.018)
-        cube("Lane_%02d_Approach" % (i + 1), (x, 11.15, 0.155), (LANE_WIDTH, APPROACH_LENGTH, 0.11), approach, 0.018)
         for side in (-1, 1):
             gx = x + side * (LANE_WIDTH / 2 + GUTTER_WIDTH / 2)
-            make_gutter("Lane_%02d_Gutter" % (i + 1), gx, -9.0, 9.0, gutter)
-            cube("Approach_Edge_Trim", (gx, 11.15, 0.19), (0.035, APPROACH_LENGTH, 0.07), metal, 0.012)
+            # Gutters end at the foul line; the approach itself remains a flat floor.
+            make_gutter("Lane_%02d_Gutter" % (i + 1), gx, -9.0, 8.72, gutter)
         # Foul line and subtle lane-board seams / aiming arrows.
         cube("Foul_Line", (x, 8.72, 0.214), (LANE_WIDTH, 0.035, 0.008), dark)
         for arrow_y in (3.4, 0.4):
             for a in (-1, 0, 1):
                 tri = cube("Lane_Aiming_Mark", (x + a * 0.18, arrow_y, 0.214), (0.035, 0.18, 0.008), dark, 0.004)
                 tri.rotation_euler[2] = math.radians(35 if a < 0 else (-35 if a > 0 else 0))
-        # Pin deck and rear masking panel.
+        # Pin deck ends in a recessed service bay, not a row of solid vertical blockers.
         cube("Pin_Deck", (x, -9.55, 0.12), (LANE_WIDTH, 1.1, 0.12), dark, 0.015)
-        cube("Pinsetter_Masking", (x, -10.35, 1.25), (1.18, 0.22, 2.5), dark, 0.06)
-        cube("Pinsetter_Light", (x, -10.225, 2.05), (0.78, 0.018, 0.045), cyan, 0.008)
+        make_pinsetter_recess(x, i + 1, metal, dark, cyan)
         # Decorative pins on the six inactive lanes; lane 4 uses live Godot rigid bodies.
         if i != CENTER_LANE:
             for row in range(4):
@@ -301,8 +857,9 @@ def main():
         # They stop before the pin deck and approach, so they never obstruct the throw.
         if i < LANE_COUNT - 1:
             divider_x = x + LANE_PITCH / 2
-            cube("Lane_Separator", (divider_x, 0.0, 0.34), (0.055, 17.6, 0.34), dark, 0.025)
-            cube("Lane_Separator_Cap", (divider_x, 0.0, 0.515), (0.075, 17.6, 0.035), metal, 0.012)
+            # Low, rounded lane dividers: a subtle guide rather than tall walls.
+            cube("Lane_Separator", (divider_x, 0.0, 0.275), (0.050, 17.6, 0.13), dark, 0.020)
+            cube("Lane_Separator_Cap", (divider_x, 0.0, 0.3525), (0.072, 17.6, 0.025), metal, 0.012)
         # Ball rack at each approach, offset to the right of its lane.
         make_ball_rack(x + 0.78, 12.35, metal, dark, ball_mats[(i % 3):(i % 3) + 3] if i % 3 <= 2 else ball_mats[:3])
 
@@ -338,27 +895,61 @@ def main():
         make_wall_art_panel(-6.12, y, 3.15, "left", dark, screen, cyan, pink)
         make_wall_art_panel(6.12, y, 3.15, "right", dark, screen, cyan, pink)
 
+    # Long continuous accent lines visually tie the wall posters together.
+    for side in (-1, 1):
+        wall_x = side * 6.055
+        cube("Sidewall_Lower_LED_Trim", (wall_x, 0.0, 0.82), (0.035, 26.8, 0.035), cyan, 0.012)
+        cube("Sidewall_Upper_LED_Trim", (wall_x, 0.0, 4.55), (0.035, 26.8, 0.035), pink, 0.012)
+        cube("Sidewall_Dark_Wainscot", (side * 6.02, 0.0, 0.48), (0.055, 27.1, 0.72), dark, 0.018)
+        # Narrow warm-metal slats add texture between the framed posters.
+        for slat_y in (-5.0, 1.5, 8.0, 13.0):
+            for offset in (-0.34, -0.17, 0.0, 0.17, 0.34):
+                cube(
+                    "Sidewall_Decorative_Slat",
+                    (side * 6.005, slat_y + offset, 2.85),
+                    (0.055, 0.045, 2.55),
+                    metal,
+                    0.012,
+                )
+
 
     # Recessed ceiling light housings are geometry only; real lighting is added in Godot.
+    diffuser = material("Lighting | frosted opal diffuser", (0.78, 0.82, 0.84), 0.28, 0.0,
+                        (0.72, 0.82, 1.0), 1.2)
     for y in (-9.0, -4.0, 1.0, 6.0, 11.0):
         for x in (-4.2, -1.4, 1.4, 4.2):
             cube("Ceiling_Light_Housing", (x, y, 5.015), (1.15, 0.62, 0.045), metal, 0.035)
-            cube("Ceiling_Light_Diffuser", (x, y, 4.985), (1.02, 0.49, 0.018), material("Light diffuser", (0.78, 0.82, 0.84), 0.25, 0.0, (0.72, 0.82, 1.0), 1.2), 0.025)
+            cube("Ceiling_Light_Diffuser", (x, y, 4.985), (1.02, 0.49, 0.018), diffuser, 0.025)
 
-    # Organize the generated scene and save editable + runtime versions.
+    # Save the editable source first: it keeps the original procedural materials intact.
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.origin_set(type="ORIGIN_GEOMETRY", center="BOUNDS")
     bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
-    bpy.ops.export_scene.gltf(
-        filepath=str(GLB_PATH),
-        export_format="GLB",
-        use_selection=True,
-        export_apply=True,
-        export_yup=True,
-        export_materials="EXPORT",
-    )
-    print("Created bowling hall:", BLEND_PATH)
-    print("Exported Godot environment:", GLB_PATH)
+
+    # Bake the original per-object procedural shaders into shared UV atlases.
+    # The export-only material copies use those atlases; the .blend remains procedural.
+    mesh_objects = [
+        obj for obj in bpy.context.scene.objects
+        if obj.type == "MESH" and len(obj.data.polygons) > 0
+    ]
+    materials = collect_mesh_materials(mesh_objects)
+    with tempfile.TemporaryDirectory(prefix="bowling_hall_pbr_") as temp_dir:
+        atlases = bake_pbr_atlases(mesh_objects, materials, temp_dir)
+        apply_gltf_baked_materials(mesh_objects, materials, atlases)
+
+        bpy.ops.object.select_all(action="SELECT")
+        bpy.ops.export_scene.gltf(
+            filepath=str(GLB_PATH),
+            export_format="GLB",
+            use_selection=True,
+            export_apply=True,
+            export_yup=True,
+            export_materials="EXPORT",
+            export_image_format="AUTO",
+        )
+
+    print("Created procedural Blender source:", BLEND_PATH)
+    print("Exported Godot PBR environment:", GLB_PATH)
     print("Lanes:", LANE_COUNT, "| playable center lane:", CENTER_LANE + 1)
 
 if __name__ == "__main__":

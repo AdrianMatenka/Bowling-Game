@@ -4,17 +4,19 @@
 [ext_resource type="PackedScene" path="res://assets/models/bowling_ball.glb" id="2_model"]
 
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_obtgy"]
-friction = 0.35
-bounce = 0.02
+friction = 0.16
+bounce = 0.01
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_fif11"]
 radius = 0.108
 
 [node name="BowlingBall" type="RigidBody3D" unique_id=88402058]
-mass = 7.5
+mass = 7.26
 physics_material_override = SubResource("PhysicsMaterial_obtgy")
-linear_damp = 0.15
-angular_damp = 0.3
+linear_damp = 0.025
+linear_damp_mode = 1
+angular_damp = 0.02
+angular_damp_mode = 1
 script = ExtResource("1_lxmxr")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1141320465]

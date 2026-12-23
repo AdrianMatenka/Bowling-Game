@@ -41,6 +41,13 @@ var tenth_first_roll: int = 0
 var tenth_second_roll: int = 0
 
 
+
+func reset_aim_direction():
+    prepared_aim_angle_degrees = 0.0
+    ball.aim_angle_radians = 0.0
+    aim_indicator.set_aim_angle(0.0)
+
+
 func _ready():
     bowling_controller.position_axis_changed.connect(
         _on_position_axis_changed
@@ -199,6 +206,7 @@ func resolve_throw():
 func resolve_normal_frame(knocked_down: int, standing_pins: int):
     pin_formation.remove_fallen_pins()
     ball.reset_ball()
+    reset_aim_direction()
 
     # STRIKE
     if throw_number == 1 and knocked_down == 10:
@@ -228,6 +236,7 @@ func resolve_normal_frame(knocked_down: int, standing_pins: int):
 
 func resolve_tenth_frame(knocked_down: int, standing_pins: int):
     ball.reset_ball()
+    reset_aim_direction()
 
     if throw_number == 1:
         tenth_first_roll = knocked_down
@@ -400,6 +409,7 @@ func _on_manual_ball_reset_requested():
     bowling_controller.set_aim_mode(false)
     aim_indicator.set_aiming(false)
     ball.dpad_movement_axis = 0.0
+    reset_aim_direction()
 
     if game_state == GameState.ROLLING:
         game_state = GameState.READY
