@@ -22,6 +22,8 @@ var _message_label: Label
 
 var _name_fields: Array[LineEdit] = []
 var _ip_fields: Array[LineEdit] = []
+var _player_names: Array[String] = []
+var _player_ips: Array[String] = []
 
 
 func _ready() -> void:
@@ -165,12 +167,8 @@ func _on_player_count_selected(count: int) -> void:
 
 
 func _show_player_details() -> void:
-	var previous_names: Array[String] = []
-	var previous_ips: Array[String] = []
-	for field in _name_fields:
-		previous_names.append(field.text)
-	for field in _ip_fields:
-		previous_ips.append(field.text)
+	var previous_names := _player_names.duplicate()
+	var previous_ips := _player_ips.duplicate()
 
 	_clear_screen()
 	_name_fields.clear()
@@ -243,7 +241,7 @@ func _show_player_details() -> void:
 		_ip_fields.append(ip_field)
 
 	var back := _make_button("← Wstecz", false)
-	back.pressed.connect(_show_player_count)
+	back.pressed.connect(_on_player_details_back)
 	_footer.add_child(back)
 
 	var next := _make_button("Dalej  →", true)
@@ -251,11 +249,26 @@ func _show_player_details() -> void:
 	_footer.add_child(next)
 
 
+func _on_player_details_back() -> void:
+	_store_player_fields()
+	_show_player_count()
+
+
+func _store_player_fields() -> void:
+	_player_names.clear()
+	_player_ips.clear()
+	for field in _name_fields:
+		_player_names.append(field.text.strip_edges())
+	for field in _ip_fields:
+		_player_ips.append(field.text.strip_edges())
+
+
 func _on_player_details_continue() -> void:
 	var validation_error := _validate_player_fields()
 	if not validation_error.is_empty():
 		_message_label.text = validation_error
 		return
+	_store_player_fields()
 	_show_game_mode()
 
 
@@ -375,9 +388,8 @@ func _make_mode_card(title_text: String, description_text: String, status_text: 
 
 
 func _start_game() -> void:
-	var validation_error := _validate_player_fields()
-	if not validation_error.is_empty():
-		_message_label.text = validation_error
+	if _player_names.size() != _player_count or _player_ips.size() != _player_count:
+		_message_label.text = "Wróć do danych graczy i sprawdź konfigurację."
 		return
 
 	GameSession.reset()
@@ -385,8 +397,8 @@ func _start_game() -> void:
 
 	for index in range(_player_count):
 		var player = GameSession.add_player(
-			_name_fields[index].text.strip_edges(),
-			_ip_fields[index].text.strip_edges()
+			_player_names[index],
+			_player_ips[index]
 		)
 		if player == null:
 			_message_label.text = "Nie udało się zapisać danych gracza %d." % (index + 1)
