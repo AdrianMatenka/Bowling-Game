@@ -1,6 +1,5 @@
 extends Control
 
-const GAME_SCENE_PATH := "res://main.tscn"
 const MIN_WINDOW_SIZE := Vector2i(1050, 650)
 
 const COLOR_BACKGROUND := Color("#090f19")
@@ -33,7 +32,7 @@ func _ready() -> void:
 
 func _build_shell() -> void:
 	var background := ColorRect.new()
-	background.color = COLOR_BACKGROUND
+	background.color = Color(0.035, 0.055, 0.075, 0.80)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(background)
 
@@ -397,10 +396,11 @@ func _start_game() -> void:
 		_message_label.text = "Nie udało się rozpocząć sesji. Sprawdź dane graczy."
 		return
 
-	var change_error := get_tree().change_scene_to_file(GAME_SCENE_PATH)
-	if change_error != OK:
-		GameSession.reset()
-		_message_label.text = "Nie udało się otworzyć sceny gry (kod %d)." % change_error
+	# The bowling camera and hall are already running behind this overlay.
+	# Starting the session wakes the GameManager and connects the first phone.
+	visible = false
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	print("Setup complete. Starting game with ", _player_count, " player(s).")
 
 
 func _clear_screen() -> void:
