@@ -126,18 +126,20 @@ def add_wood_grain(mat, tones, roughness_range=(0.22, 0.31)):
     texcoord.location = (-900, 100)
     mapping = nodes.new("ShaderNodeMapping")
     mapping.location = (-700, 100)
-    mapping.inputs["Scale"].default_value = (2.4, 0.24, 1.0)
+    # Generated coordinates are normalized per object. Keep the grain subtle and
+    # almost perfectly straight so the long boards read as maple, not flowing stripes.
+    mapping.inputs["Scale"].default_value = (1.35, 0.10, 1.0)
     links.new(texcoord.outputs["Generated"], mapping.inputs["Vector"])
 
     wave = nodes.new("ShaderNodeTexWave")
     wave.location = (-470, 160)
     wave.wave_type = "BANDS"
     wave.bands_direction = "X"
-    wave.inputs["Scale"].default_value = 15.0
-    wave.inputs["Distortion"].default_value = 3.2
-    wave.inputs["Detail"].default_value = 2.0
-    wave.inputs["Detail Scale"].default_value = 1.6
-    wave.inputs["Detail Roughness"].default_value = 0.65
+    wave.inputs["Scale"].default_value = 7.0
+    wave.inputs["Distortion"].default_value = 0.18
+    wave.inputs["Detail"].default_value = 1.0
+    wave.inputs["Detail Scale"].default_value = 1.0
+    wave.inputs["Detail Roughness"].default_value = 0.35
     links.new(mapping.outputs["Vector"], wave.inputs["Vector"])
 
     ramp = nodes.new("ShaderNodeValToRGB")
@@ -145,11 +147,11 @@ def add_wood_grain(mat, tones, roughness_range=(0.22, 0.31)):
     first_stop = ramp.color_ramp.elements[0]
     last_stop = ramp.color_ramp.elements[1]
     mid_stop = ramp.color_ramp.elements.new(0.48)
-    first_stop.position = 0.12
+    first_stop.position = 0.18
     first_stop.color = (*tones[0], 1.0)
-    mid_stop.position = 0.48
+    mid_stop.position = 0.50
     mid_stop.color = (*tones[1], 1.0)
-    last_stop.position = 0.88
+    last_stop.position = 0.82
     last_stop.color = (*tones[2], 1.0)
     ramp.color_ramp.interpolation = "EASE"
     links.new(wave.outputs["Fac"], ramp.inputs["Fac"])
@@ -157,15 +159,15 @@ def add_wood_grain(mat, tones, roughness_range=(0.22, 0.31)):
 
     fine_noise = nodes.new("ShaderNodeTexNoise")
     fine_noise.location = (-470, -160)
-    fine_noise.inputs["Scale"].default_value = 115.0
-    fine_noise.inputs["Detail"].default_value = 2.0
-    fine_noise.inputs["Roughness"].default_value = 0.62
+    fine_noise.inputs["Scale"].default_value = 90.0
+    fine_noise.inputs["Detail"].default_value = 1.5
+    fine_noise.inputs["Roughness"].default_value = 0.55
     links.new(mapping.outputs["Vector"], fine_noise.inputs["Vector"])
 
     bump = nodes.new("ShaderNodeBump")
     bump.location = (-190, -170)
-    bump.inputs["Strength"].default_value = 0.10
-    bump.inputs["Distance"].default_value = 0.006
+    bump.inputs["Strength"].default_value = 0.035
+    bump.inputs["Distance"].default_value = 0.0012
     links.new(fine_noise.outputs["Fac"], bump.inputs["Height"])
     links.new(bump.outputs["Normal"], shader.inputs["Normal"])
 
@@ -757,15 +759,15 @@ def main():
     wood = material("Lane | premium honey maple", (0.48, 0.255, 0.105), 0.25)
     add_wood_grain(
         wood,
-        ((0.29, 0.13, 0.052), (0.46, 0.245, 0.095), (0.61, 0.36, 0.16)),
-        (0.20, 0.30),
+        ((0.37, 0.205, 0.105), (0.45, 0.265, 0.145), (0.53, 0.325, 0.19)),
+        (0.24, 0.32),
     )
 
     approach = material("Approach | satin maple", (0.52, 0.30, 0.135), 0.33)
     add_wood_grain(
         approach,
-        ((0.34, 0.16, 0.065), (0.49, 0.27, 0.11), (0.63, 0.38, 0.18)),
-        (0.29, 0.39),
+        ((0.40, 0.235, 0.13), (0.48, 0.29, 0.17), (0.56, 0.35, 0.21)),
+        (0.32, 0.40),
     )
 
     gutter = material("Gutters | brushed graphite", (0.055, 0.065, 0.075), 0.30, 0.78)
