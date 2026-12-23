@@ -166,6 +166,13 @@ func _on_player_count_selected(count: int) -> void:
 
 
 func _show_player_details() -> void:
+	var previous_names: Array[String] = []
+	var previous_ips: Array[String] = []
+	for field in _name_fields:
+		previous_names.append(field.text)
+	for field in _ip_fields:
+		previous_ips.append(field.text)
+
 	_clear_screen()
 	_name_fields.clear()
 	_ip_fields.clear()
@@ -213,7 +220,7 @@ func _show_player_details() -> void:
 
 		var name_field := LineEdit.new()
 		name_field.placeholder_text = "np. Gracz %d" % (index + 1)
-		name_field.text = "Gracz %d" % (index + 1)
+		name_field.text = previous_names[index] if index < previous_names.size() else "Gracz %d" % (index + 1)
 		name_field.custom_minimum_size = Vector2(190, 40)
 		_style_line_edit(name_field)
 		name_column.add_child(name_field)
@@ -227,7 +234,9 @@ func _show_player_details() -> void:
 
 		var ip_field := LineEdit.new()
 		ip_field.placeholder_text = "np. 192.168.1.100"
-		if index == 0:
+		if index < previous_ips.size():
+			ip_field.text = previous_ips[index]
+		elif index == 0:
 			ip_field.text = "192.168.1.100"
 		ip_field.custom_minimum_size = Vector2(220, 40)
 		_style_line_edit(ip_field)
