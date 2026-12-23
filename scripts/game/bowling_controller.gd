@@ -29,8 +29,9 @@ const NEUTRAL_GYRO_YAW = 0.6862
 @export_range(0.0, 1.0) var minimum_throw_strength: float = 0.55
 
 # Phone tilt mapping for the bowling hook.
-@export_range(0.0, 15.0) var tilt_dead_zone_degrees: float = 3.0
-@export_range(5.0, 60.0) var maximum_hook_tilt_degrees: float = 30.0
+@export_range(0.0, 15.0) var tilt_dead_zone_degrees: float = 5.0
+@export_range(5.0, 75.0) var maximum_hook_tilt_degrees: float = 45.0
+@export_range(1.0, 3.0) var hook_response_power: float = 1.6
 @export var neutral_tilt_angle_degrees: float = 90.0
 
 # D-Pad: pojedynczy ruch po naciśnięciu, potem powtarzanie przy trzymaniu.
@@ -317,7 +318,10 @@ func calculate_hook_amount() -> float:
 		maximum_hook_tilt_degrees,
 		usable_angle
 	)
-	return signf(tilt_angle) * clampf(normalized, 0.0, 1.0)
+	# A wider tilt range and a curved response make small hand movements
+	# produce much smaller hook values while preserving full control at larger tilts.
+	var softened_response = pow(clampf(normalized, 0.0, 1.0), hook_response_power)
+	return signf(tilt_angle) * softened_response
 
 
 func reset_swing_state():
