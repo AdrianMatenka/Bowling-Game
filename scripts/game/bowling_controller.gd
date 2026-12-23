@@ -72,14 +72,43 @@ var prepared_hook_amount: float = 0.0
 
 func _ready():
 	print("Initializing DSU Controller...")
-
 	dsu_controller = DSUController.new()
-	socket_initialized = dsu_controller.connect_to_phone(PHONE_IP)
+
+	var active_player = GameSession.get_current_player()
+	var target_ip := PHONE_IP
+	if active_player != null:
+		target_ip = active_player.controller_ip
+
+	connect_to_player(target_ip)
+
+
+func connect_to_player(ip: String) -> bool:
+	var clean_ip := ip.strip_edges()
+	if clean_ip.is_empty():
+		push_error("Cannot connect DSU controller: player IP is empty.")
+		return false
+
+	if dsu_controller == null:
+		dsu_controller = DSUController.new()
 
 	if socket_initialized:
-		print("DSU initialized. Waiting for data...")
+		dsu_controller.disconnect_from_phone()
+
+	socket_initialized = false
+	connected = false
+	latest_data.clear()
+	reset_swing_state()
+	reset_dpad_state()
+
+	print("Connecting DSU controller to: ", clean_ip)
+	socket_initialized = dsu_controller.connect_to_phone(clean_ip)
+
+	if socket_initialized:
+		print("DSU socket initialized for ", clean_ip, ". Waiting for controller data...")
 	else:
-		print("ERROR: DSU initialization failed")
+		print("ERROR: DSU initialization failed for ", clean_ip)
+
+	return socket_initialized
 
 
 func _process(delta):
