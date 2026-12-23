@@ -101,6 +101,9 @@ func _is_valid_ipv4(address: String) -> bool:
 	for part in parts:
 		if part.is_empty() or not part.is_valid_int():
 			return false
+		for character in part:
+			if not character.is_valid_int():
+				return false
 		if part.length() > 1 and part.begins_with("0"):
 			return false
 		var octet := int(part)
