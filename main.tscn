@@ -17,6 +17,21 @@ size = Vector3(20, 0.5, 28)
 [sub_resource type="BoxMesh" id="BoxMesh_ig7tw"]
 size = Vector3(20, 0.5, 28)
 
+[sub_resource type="Environment" id="Environment_bowling"]
+background_mode = 1
+background_color = Color(0.012, 0.016, 0.025, 1)
+ambient_light_source = 1
+ambient_light_color = Color(0.42, 0.46, 0.55, 1)
+ambient_light_energy = 0.38
+tonemap_mode = 3
+tonemap_exposure = 1.0
+ssao_enabled = true
+ssao_radius = 1.4
+ssao_intensity = 1.15
+glow_enabled = true
+glow_intensity = 0.35
+glow_bloom = 0.08
+
 [node name="Game" type="Node3D" unique_id=1137582630]
 
 [node name="MainCamera" type="Camera3D" parent="." unique_id=1021229414]
@@ -27,9 +42,16 @@ script = ExtResource("10_camera")
 [node name="AimIndicator" type="Node3D" parent="."]
 script = ExtResource("11_aim")
 
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_bowling")
+
 [node name="MainLight" type="DirectionalLight3D" parent="." unique_id=605773608]
 transform = Transform3D(0.8660254, 0.35355338, -0.35355338, 0, 0.70710677, 0.70710677, 0.5, -0.6123724, 0.6123724, 0, 0, 0)
-light_energy = 2.0
+light_energy = 0.85
+shadow_enabled = true
+directional_shadow_mode = 2
+directional_shadow_max_distance = 35.0
+shadow_opacity = 0.78
 
 [node name="BowlingHall" parent="." unique_id=1709690657 instance=ExtResource("9_hall")]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, -0.209)
