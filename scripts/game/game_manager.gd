@@ -417,7 +417,7 @@ func _update_scorecard() -> void:
 	if not _session_initialized or player_count == 0:
 		return
 
-	var panel_height := 18.0 + float(player_count) * 42.0 + float(maxi(player_count - 1, 0)) * 3.0 + 14.0
+	var panel_height := 18.0 + float(player_count) * 42.0 + float(player_count) * 3.0 + 14.0
 	_scorecard_panel.offset_bottom = _scorecard_panel.offset_top + panel_height
 	_rebuild_scorecard()
 
