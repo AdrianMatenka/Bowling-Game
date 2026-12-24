@@ -542,11 +542,10 @@ func _update_bottom_hud() -> void:
 		dot_style.bg_color = Color("#681f29") if is_standing else Color("#f2e4c9")
 
 
-const SCORECARD_WIDTH := 520.0
+const SCORECARD_WIDTH := 472.0
 const SCORECARD_NAME_WIDTH := 82.0
 const SCORECARD_FRAME_WIDTH := 34.0
 const SCORECARD_TENTH_WIDTH := 48.0
-const SCORECARD_TOTAL_WIDTH := 48.0
 const SCORECARD_HEADER_HEIGHT := 16.0
 const SCORECARD_ROW_HEIGHT := 36.0
 
@@ -622,7 +621,6 @@ func _rebuild_scorecard() -> void:
 		var frame_width := SCORECARD_TENTH_WIDTH if frame_index == 9 else SCORECARD_FRAME_WIDTH
 		header.add_child(_make_scorecard_header_label(str(frame_index + 1), frame_width))
 
-	header.add_child(_make_scorecard_header_label("SUMA", SCORECARD_TOTAL_WIDTH))
 
 	for player_index in range(GameSessionData.players.size()):
 		var player: PlayerData = GameSessionData.players[player_index]
@@ -650,7 +648,6 @@ func _rebuild_scorecard() -> void:
 		var roll_index := 0
 		var running_total := 0
 		var cumulative_is_known := true
-		var last_known_total := ""
 
 		for frame_index in range(10):
 			var frame_data := _get_frame_display_data(score.rolls, roll_index, frame_index)
@@ -660,7 +657,6 @@ func _rebuild_scorecard() -> void:
 			if bool(frame_data["resolved"]) and cumulative_is_known:
 				running_total += int(frame_data["points"])
 				cumulative_text = str(running_total)
-				last_known_total = cumulative_text
 			else:
 				cumulative_is_known = false
 
@@ -676,14 +672,6 @@ func _rebuild_scorecard() -> void:
 				)
 			)
 
-		var total_label := Label.new()
-		total_label.custom_minimum_size = Vector2(SCORECARD_TOTAL_WIDTH, SCORECARD_ROW_HEIGHT)
-		total_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		total_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		total_label.text = last_known_total
-		total_label.add_theme_font_size_override("font_size", 12)
-		total_label.add_theme_color_override("font_color", Color("#4b3427"))
-		row.add_child(total_label)
 
 
 func _make_scorecard_header_label(text_value: String, width: float) -> Label:
