@@ -382,6 +382,10 @@ func _make_mode_card(title_text: String, description_text: String, status_text: 
 		_panel_style(COLOR_ACCENT_DARK if enabled else Color("#e6d9c2"), COLOR_BORDER if enabled else Color("#c4b397"), 9)
 	)
 	button.add_theme_stylebox_override("hover", _panel_style(COLOR_CARD_HOVER, COLOR_ACCENT, 9))
+	button.add_theme_stylebox_override(
+		"disabled",
+		_panel_style(Color("#e6d9c2"), Color("#c4b397"), 9)
+	)
 	button.add_theme_color_override("font_color", Color("#fff2df") if enabled else Color("#8b8072"))
 
 	var content := VBoxContainer.new()
@@ -391,10 +395,22 @@ func _make_mode_card(title_text: String, description_text: String, status_text: 
 	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	var title := _make_label(title_text, 18, COLOR_TEXT if enabled else Color("#8592a0"))
-	var description := _make_label(description_text, 13, COLOR_MUTED)
+	var title := _make_label(
+		title_text,
+		18,
+		Color("#fff2df") if enabled else Color("#786f64")
+	)
+	var description := _make_label(
+		description_text,
+		13,
+		Color("#e4cdb0") if enabled else Color("#8b8072")
+	)
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var status := _make_label(status_text, 11, COLOR_ACCENT if enabled else COLOR_MUTED)
+	var status := _make_label(
+		status_text,
+		11,
+		Color("#e6c58e") if enabled else Color("#8b8072")
+	)
 
 	content.add_child(status)
 	content.add_child(title)
