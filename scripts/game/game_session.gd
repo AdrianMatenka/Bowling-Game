@@ -77,7 +77,7 @@ func start() -> bool:
 		return false
 
 	for player in players:
-		if not player.has_valid_identity() or not _is_valid_ipv4(player.controller_ip):
+		if not player.has_valid_identity() or not is_valid_ipv4(player.controller_ip):
 			return false
 
 	is_started = true
@@ -93,7 +93,7 @@ func set_current_player(index: int) -> void:
 	current_player_index = posmod(index, players.size())
 
 
-func _is_valid_ipv4(address: String) -> bool:
+func is_valid_ipv4(address: String) -> bool:
 	var parts := address.split(".", true)
 	if parts.size() != 4:
 		return false

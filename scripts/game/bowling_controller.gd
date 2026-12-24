@@ -3,6 +3,7 @@ extends Node
 signal controller_connected
 signal controller_disconnected
 signal controller_data_updated(data: Dictionary)
+signal connection_state_changed(state: StringName)
 
 signal throw_requested(strength: float, hook: float)
 signal position_axis_changed(axis: float)
@@ -43,6 +44,9 @@ var dsu_controller: DSUController
 
 var socket_initialized: bool = false
 var connected: bool = false
+var connection_state: StringName = &"disconnected"
+var connection_started_at_msec: int = 0
+const INITIAL_CONNECTION_TIMEOUT_MSEC: int = 3000
 
 var latest_data: Dictionary = {}
 
@@ -69,6 +73,7 @@ var prepared_hook_amount: float = 0.0
 
 
 func _ready():
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	print("Initializing DSU Controller...")
 	dsu_controller = DSUController.new()
 
@@ -84,8 +89,8 @@ func _ready():
 
 func connect_to_player(ip: String) -> bool:
 	var clean_ip := ip.strip_edges()
-	if clean_ip.is_empty():
-		push_error("Cannot connect DSU controller: player IP is empty.")
+	if not GameSessionData.is_valid_ipv4(clean_ip):
+		push_error("Cannot connect DSU controller: invalid player IP: " + clean_ip)
 		return false
 
 	if dsu_controller == null:
@@ -97,43 +102,51 @@ func connect_to_player(ip: String) -> bool:
 	socket_initialized = false
 	connected = false
 	latest_data.clear()
+	connection_started_at_msec = Time.get_ticks_msec()
 	reset_swing_state()
 	reset_dpad_state()
+	_set_active_player_connected(false)
 
 	print("Connecting DSU controller to: ", clean_ip)
 	socket_initialized = dsu_controller.connect_to_phone(clean_ip)
 
 	if socket_initialized:
+		_set_connection_state(&"connecting")
 		print("DSU socket initialized for ", clean_ip, ". Waiting for controller data...")
 	else:
+		_set_connection_state(&"disconnected")
 		print("ERROR: DSU initialization failed for ", clean_ip)
 
 	return socket_initialized
 
 
-func _process(delta):
+func _process(delta: float) -> void:
 	if not socket_initialized:
 		return
 
 	dsu_controller.update_data()
 	latest_data = dsu_controller.get_data()
 
-	var connection_status = bool(latest_data.get("connected", false))
+	var connection_status := bool(latest_data.get("connected", false))
 
 	if connection_status != connected:
 		connected = connection_status
 
 		if connected:
+			_set_connection_state(&"connected")
+			_set_active_player_connected(true)
 			print("DSU CONNECTED!")
 			controller_connected.emit()
 		else:
-			print("DSU DISCONNECTED!")
+			_handle_connection_lost()
+	elif not connected and connection_state == &"connecting":
+		if Time.get_ticks_msec() - connection_started_at_msec >= INITIAL_CONNECTION_TIMEOUT_MSEC:
+			_set_connection_state(&"disconnected")
+			_set_active_player_connected(false)
+			print("DSU CONNECTION TIMEOUT")
 			controller_disconnected.emit()
-			set_aim_mode(false)
-			reset_swing_state()
-			reset_dpad_state()
 
-	if not connected:
+	if not connected or get_tree().paused:
 		return
 
 	controller_data_updated.emit(latest_data)
@@ -141,6 +154,31 @@ func _process(delta):
 	process_zoom_button()
 	process_dpad(delta)
 	process_swing()
+
+
+func _handle_connection_lost() -> void:
+	_set_connection_state(&"disconnected")
+	_set_active_player_connected(false)
+	print("DSU DISCONNECTED!")
+	controller_disconnected.emit()
+	set_aim_mode(false)
+	reset_swing_state()
+	reset_dpad_state()
+
+
+func _set_connection_state(new_state: StringName) -> void:
+	if connection_state == new_state:
+		return
+	connection_state = new_state
+	connection_state_changed.emit(connection_state)
+
+
+func _set_active_player_connected(value: bool) -> void:
+	if not GameSessionData.is_started:
+		return
+	var active_player: PlayerData = GameSessionData.get_current_player()
+	if active_player != null:
+		active_player.controller_connected = value
 
 
 func process_aim_button():
@@ -390,19 +428,23 @@ func get_controller_data() -> Dictionary:
 	return latest_data
 
 
-func disconnect_from_phone():
+func disconnect_from_phone() -> void:
+	var was_active := socket_initialized or connected or connection_state != &"disconnected"
 	if dsu_controller != null and socket_initialized:
 		dsu_controller.disconnect_from_phone()
 
 	socket_initialized = false
 	connected = false
 	latest_data.clear()
+	_set_active_player_connected(false)
+	_set_connection_state(&"disconnected")
 
 	set_aim_mode(false)
 	reset_swing_state()
 	reset_dpad_state()
 
-	controller_disconnected.emit()
+	if was_active:
+		controller_disconnected.emit()
 	print("DSU disconnected")
 
 

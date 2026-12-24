@@ -2,6 +2,7 @@
 #include "dsu_client.h"
 
 #include <cstring>
+#include <chrono>
 
 bool DSUClient::init(const std::string& ip) {
     close();
@@ -12,6 +13,8 @@ bool DSUClient::init(const std::string& ip) {
 
     data_ = {};
     frame_counter_ = 0;
+    has_received_packet_ = false;
+    last_valid_packet_time_ = std::chrono::steady_clock::now();
 
     acc_smooth_x_.clear();
     acc_smooth_y_.clear();
@@ -27,6 +30,7 @@ bool DSUClient::init(const std::string& ip) {
 void DSUClient::close() {
     connection_.close();
     data_.connected = false;
+    has_received_packet_ = false;
 }
 
 bool DSUClient::is_connected() const {
@@ -123,6 +127,15 @@ void DSUClient::update() {
 
         process_packet(buffer.data(), received);
     }
+
+    // UDP sockets do not report a peer disconnect. Treat the controller as
+    // offline when no valid DSU response has arrived for the timeout window.
+    if (has_received_packet_ && data_.connected) {
+        const auto elapsed = std::chrono::steady_clock::now() - last_valid_packet_time_;
+        if (elapsed > std::chrono::milliseconds(CONNECTION_TIMEOUT_MS)) {
+            data_.connected = false;
+        }
+    }
 }
 
 void DSUClient::process_packet(const uint8_t* packet, int size) {
@@ -165,6 +178,8 @@ void DSUClient::process_packet(const uint8_t* packet, int size) {
     }
 
     data_.connected = true;
+    has_received_packet_ = true;
+    last_valid_packet_time_ = std::chrono::steady_clock::now();
 
     // D-pad and system buttons
     data_.dpad_up    = (packet[36] & 0x10) != 0;

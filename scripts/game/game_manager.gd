@@ -59,6 +59,7 @@ func _ready() -> void:
 	bowling_controller.zoom_toggle_requested.connect(_on_zoom_toggle_requested)
 	bowling_controller.throw_preparation_started.connect(_on_throw_preparation_started)
 	bowling_controller.throw_requested.connect(_on_throw_requested)
+	bowling_controller.controller_disconnected.connect(_on_controller_disconnected)
 	ball.manual_reset_requested.connect(_on_manual_ball_reset_requested)
 
 	ball.aim_angle_radians = deg_to_rad(prepared_aim_angle_degrees)
@@ -1015,6 +1016,9 @@ func _on_throw_requested(strength: float, hook: float) -> void:
 	if ball.has_launched:
 		print("Throw ignored: ball is already launched.")
 		return
+	if not bowling_controller.connected:
+		print("Throw blocked: active player's phone is disconnected.")
+		return
 
 	bowling_controller.set_aim_mode(false)
 	ball.dpad_movement_axis = 0.0
@@ -1036,3 +1040,12 @@ func _on_manual_ball_reset_requested() -> void:
 		reset_throw_tracking()
 		_update_scorecard()
 		print("Throw cancelled. Ball reset. Ready for another throw.")
+
+
+func _on_controller_disconnected() -> void:
+	# A roll already in motion is allowed to finish. The next roll cannot
+	# start because _on_throw_requested checks the live controller state.
+	ball.dpad_movement_axis = 0.0
+	bowling_controller.set_aim_mode(false)
+	aim_indicator.set_aiming(false)
+	print("Active player's phone disconnected. Waiting for reconnection.")

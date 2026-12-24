@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <chrono>
 #include <deque>
 #include <string>
 
@@ -51,12 +52,15 @@ private:
     static constexpr uint32_t DATA_REQUEST_TYPE = 0x100002;
     static constexpr int SMA_WINDOW_SIZE = 20;
     static constexpr int REQUEST_INTERVAL = 60;
+    static constexpr int CONNECTION_TIMEOUT_MS = 2500;
     static constexpr int MIN_DATA_PACKET_SIZE = 100;
 
     DSUConnection connection_;
     DSUData data_{};
 
     int frame_counter_ = 0;
+    std::chrono::steady_clock::time_point last_valid_packet_time_{};
+    bool has_received_packet_ = false;
 
     std::deque<float> acc_smooth_x_;
     std::deque<float> acc_smooth_y_;
