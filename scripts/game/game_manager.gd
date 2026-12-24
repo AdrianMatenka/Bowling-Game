@@ -371,6 +371,15 @@ func reset_aim_direction() -> void:
 	aim_indicator.set_aim_angle(0.0)
 
 
+const SCORECARD_WIDTH := 520.0
+const SCORECARD_NAME_WIDTH := 82.0
+const SCORECARD_FRAME_WIDTH := 34.0
+const SCORECARD_TENTH_WIDTH := 48.0
+const SCORECARD_TOTAL_WIDTH := 48.0
+const SCORECARD_HEADER_HEIGHT := 16.0
+const SCORECARD_ROW_HEIGHT := 36.0
+
+
 func _create_scorecard_hud() -> void:
 	var layer := CanvasLayer.new()
 	layer.name = "ScorecardHUD"
@@ -381,28 +390,33 @@ func _create_scorecard_hud() -> void:
 	_scorecard_panel.name = "ScorecardPanel"
 	_scorecard_panel.anchor_left = 1.0
 	_scorecard_panel.anchor_right = 1.0
-	_scorecard_panel.offset_left = -654.0
-	_scorecard_panel.offset_right = -16.0
-	_scorecard_panel.offset_top = 16.0
-	_scorecard_panel.offset_bottom = 220.0
+	_scorecard_panel.offset_left = -SCORECARD_WIDTH - 14.0
+	_scorecard_panel.offset_right = -14.0
+	_scorecard_panel.offset_top = 14.0
+	_scorecard_panel.offset_bottom = 180.0
+	_scorecard_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.012, 0.025, 0.04, 0.90)
-	panel_style.border_color = Color("#167f83")
+	panel_style.bg_color = Color("#ead9b7")
+	panel_style.border_color = Color("#654632")
 	panel_style.set_border_width_all(1)
-	panel_style.set_corner_radius_all(8)
-	panel_style.content_margin_left = 9
-	panel_style.content_margin_right = 9
-	panel_style.content_margin_top = 7
-	panel_style.content_margin_bottom = 7
+	panel_style.set_corner_radius_all(3)
+	panel_style.content_margin_left = 7
+	panel_style.content_margin_right = 7
+	panel_style.content_margin_top = 6
+	panel_style.content_margin_bottom = 6
 	_scorecard_panel.add_theme_stylebox_override("panel", panel_style)
 	layer.add_child(_scorecard_panel)
 
 	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 0)
+	margin.add_theme_constant_override("margin_right", 0)
+	margin.add_theme_constant_override("margin_top", 0)
+	margin.add_theme_constant_override("margin_bottom", 0)
 	_scorecard_panel.add_child(margin)
 
 	_scorecard_content = VBoxContainer.new()
-	_scorecard_content.add_theme_constant_override("separation", 3)
+	_scorecard_content.add_theme_constant_override("separation", 2)
 	margin.add_child(_scorecard_content)
 
 
@@ -417,8 +431,8 @@ func _update_scorecard() -> void:
 	if not _session_initialized or player_count == 0:
 		return
 
-	var panel_height := 18.0 + float(player_count) * 44.0 + float(player_count) * 3.0 + 14.0
-	_scorecard_panel.offset_bottom = _scorecard_panel.offset_top + panel_height
+	var content_height := SCORECARD_HEADER_HEIGHT + float(player_count) * SCORECARD_ROW_HEIGHT + float(player_count) * 2.0
+	_scorecard_panel.offset_bottom = _scorecard_panel.offset_top + content_height + 12.0
 	_rebuild_scorecard()
 
 
@@ -428,45 +442,47 @@ func _rebuild_scorecard() -> void:
 		child.queue_free()
 
 	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 1)
-	header.custom_minimum_size.y = 18.0
+	header.add_theme_constant_override("separation", 0)
+	header.custom_minimum_size.y = SCORECARD_HEADER_HEIGHT
 	_scorecard_content.add_child(header)
-	header.add_child(_make_scorecard_header_label("GRACZ", 94.0))
+	header.add_child(_make_scorecard_header_label("GRACZ", SCORECARD_NAME_WIDTH))
 
 	for frame_index in range(10):
-		var frame_width := 55.0 if frame_index == 9 else 43.0
+		var frame_width := SCORECARD_TENTH_WIDTH if frame_index == 9 else SCORECARD_FRAME_WIDTH
 		header.add_child(_make_scorecard_header_label(str(frame_index + 1), frame_width))
 
-	header.add_child(_make_scorecard_header_label("SUMA", 58.0))
+	header.add_child(_make_scorecard_header_label("SUMA", SCORECARD_TOTAL_WIDTH))
 
 	for player_index in range(GameSessionData.players.size()):
 		var player: PlayerData = GameSessionData.players[player_index]
 		var score: BowlingScore = player_scores[player_index]
 		var active_player := player_index == GameSessionData.current_player_index
+
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 1)
+		row.add_theme_constant_override("separation", 0)
+		row.custom_minimum_size.y = SCORECARD_ROW_HEIGHT
 		_scorecard_content.add_child(row)
 
 		var player_label := Label.new()
-		player_label.custom_minimum_size = Vector2(94.0, 44.0)
-		player_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		player_label.custom_minimum_size = Vector2(SCORECARD_NAME_WIDTH, SCORECARD_ROW_HEIGHT)
 		player_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		player_label.text = ("▶ " if active_player else "") + player.display_name
-		player_label.add_theme_font_size_override("font_size", 12)
+		player_label.add_theme_font_size_override("font_size", 11)
 		player_label.add_theme_color_override(
 			"font_color",
-			Color("#48e0d4") if active_player else Color("#e6edf2")
+			Color("#7d2028") if active_player else Color("#4b3427")
 		)
+		if active_player:
+			player_label.add_theme_color_override("font_shadow_color", Color("#d7bd91"))
 		row.add_child(player_label)
 
-		var rolls: Array[int] = score.rolls
 		var roll_index := 0
 		var running_total := 0
 		var cumulative_is_known := true
 		var last_known_total := ""
 
 		for frame_index in range(10):
-			var frame_data := _get_frame_display_data(rolls, roll_index, frame_index)
+			var frame_data := _get_frame_display_data(score.rolls, roll_index, frame_index)
 			roll_index = int(frame_data["next_index"])
 
 			var cumulative_text := ""
@@ -478,7 +494,7 @@ func _rebuild_scorecard() -> void:
 				cumulative_is_known = false
 
 			var marks: Array[String] = frame_data["marks"]
-			var frame_width := 55.0 if frame_index == 9 else 43.0
+			var frame_width := SCORECARD_TENTH_WIDTH if frame_index == 9 else SCORECARD_FRAME_WIDTH
 			row.add_child(
 				_create_scorecard_frame_cell(
 					marks,
@@ -490,26 +506,24 @@ func _rebuild_scorecard() -> void:
 			)
 
 		var total_label := Label.new()
-		total_label.custom_minimum_size = Vector2(58.0, 44.0)
+		total_label.custom_minimum_size = Vector2(SCORECARD_TOTAL_WIDTH, SCORECARD_ROW_HEIGHT)
 		total_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		total_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		total_label.text = last_known_total
-		total_label.add_theme_font_size_override("font_size", 14)
-		total_label.add_theme_color_override(
-			"font_color",
-			Color("#48e0d4") if active_player else Color("#f3f6f8")
-		)
+		total_label.add_theme_font_size_override("font_size", 12)
+		total_label.add_theme_color_override("font_color", Color("#4b3427"))
 		row.add_child(total_label)
 
 
 func _make_scorecard_header_label(text_value: String, width: float) -> Label:
 	var label := Label.new()
 	label.text = text_value
-	label.custom_minimum_size = Vector2(width, 18.0)
+	label.custom_minimum_size = Vector2(width, SCORECARD_HEADER_HEIGHT)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", 10)
-	label.add_theme_color_override("font_color", Color("#9aabba"))
+	label.add_theme_color_override("font_color", Color("#5b4030"))
+	label.add_theme_color_override("font_shadow_color", Color("#f8edda"))
 	return label
 
 
@@ -521,17 +535,17 @@ func _create_scorecard_frame_cell(
 	is_active_player: bool
 ) -> PanelContainer:
 	var cell := PanelContainer.new()
-	cell.custom_minimum_size = Vector2(frame_width, 44.0)
+	cell.custom_minimum_size = Vector2(frame_width, SCORECARD_ROW_HEIGHT)
 
 	var cell_style := StyleBoxFlat.new()
-	cell_style.bg_color = Color(0.035, 0.06, 0.085, 0.92)
-	cell_style.border_color = Color("#19aaa6") if is_active_player else Color("#34485b")
+	cell_style.bg_color = Color("#f5ead3")
+	cell_style.border_color = Color("#8c7358") if is_active_player else Color("#a18a6b")
 	cell_style.set_border_width_all(1)
-	cell_style.set_corner_radius_all(2)
-	cell_style.content_margin_left = 1
-	cell_style.content_margin_right = 1
-	cell_style.content_margin_top = 1
-	cell_style.content_margin_bottom = 1
+	cell_style.set_corner_radius_all(0)
+	cell_style.content_margin_left = 0
+	cell_style.content_margin_right = 0
+	cell_style.content_margin_top = 0
+	cell_style.content_margin_bottom = 0
 	cell.add_theme_stylebox_override("panel", cell_style)
 
 	var layout := VBoxContainer.new()
@@ -540,36 +554,39 @@ func _create_scorecard_frame_cell(
 
 	var roll_row := HBoxContainer.new()
 	roll_row.add_theme_constant_override("separation", 0)
+	roll_row.custom_minimum_size.y = 20.0
 	layout.add_child(roll_row)
 
 	var slot_count := 3 if is_tenth_frame else 2
 	for slot_index in range(slot_count):
 		if slot_index > 0:
-			var divider := VSeparator.new()
-			divider.custom_minimum_size.x = 1.0
+			var divider := ColorRect.new()
+			divider.color = Color("#b39a79")
+			divider.custom_minimum_size = Vector2(1.0, 20.0)
 			roll_row.add_child(divider)
 
 		var mark_label := Label.new()
 		mark_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		mark_label.custom_minimum_size = Vector2(0.0, 21.0)
+		mark_label.custom_minimum_size = Vector2(0.0, 20.0)
 		mark_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		mark_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		mark_label.text = marks[slot_index] if slot_index < marks.size() else ""
 		mark_label.add_theme_font_size_override("font_size", 12)
-		mark_label.add_theme_color_override("font_color", Color("#f3f6f8"))
+		mark_label.add_theme_color_override("font_color", Color("#8e2730"))
 		roll_row.add_child(mark_label)
 
-	var separator := HSeparator.new()
-	separator.add_theme_color_override("separator", Color("#34485b"))
+	var separator := ColorRect.new()
+	separator.color = Color("#a18a6b")
+	separator.custom_minimum_size = Vector2(0.0, 1.0)
 	layout.add_child(separator)
 
 	var score_label := Label.new()
-	score_label.custom_minimum_size.y = 16.0
+	score_label.custom_minimum_size.y = 14.0
 	score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	score_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	score_label.text = cumulative_score
 	score_label.add_theme_font_size_override("font_size", 10)
-	score_label.add_theme_color_override("font_color", Color("#9de8e0"))
+	score_label.add_theme_color_override("font_color", Color("#4b3427"))
 	layout.add_child(score_label)
 
 	return cell
@@ -594,23 +611,30 @@ func _get_frame_display_data(rolls: Array[int], start_index: int, frame_index: i
 
 	if frame_index < 9:
 		if first_roll == 10:
+			# A strike uses one ball, so the next frame starts at the next roll.
 			next_index = start_index + 1
 			if rolls.size() > start_index + 2:
 				points = 10 + rolls[start_index + 1] + rolls[start_index + 2]
 				resolved = true
-		elif rolls.size() > start_index + 1:
-			var second_roll := rolls[start_index + 1]
-			marks[1] = "/" if first_roll + second_roll == 10 else _format_roll_number(second_roll)
+		else:
+			# Reserve both balls for this frame even while the second one is pending.
+			# This prevents the first ball from being repeated in every later column.
 			next_index = start_index + 2
+			if rolls.size() > start_index + 1:
+				var second_roll := rolls[start_index + 1]
+				marks[1] = "/" if first_roll + second_roll == 10 else _format_roll_number(second_roll)
 
-			if first_roll + second_roll == 10:
-				if rolls.size() > start_index + 2:
-					points = 10 + rolls[start_index + 2]
+				if first_roll + second_roll == 10:
+					if rolls.size() > start_index + 2:
+						points = 10 + rolls[start_index + 2]
+						resolved = true
+				else:
+					points = first_roll + second_roll
 					resolved = true
-			else:
-				points = first_roll + second_roll
-				resolved = true
 	else:
+		# The tenth frame can use up to three balls.
+		next_index = rolls.size()
+
 		if first_roll == 10:
 			if rolls.size() > start_index + 1:
 				var second_roll := rolls[start_index + 1]
@@ -622,7 +646,7 @@ func _get_frame_display_data(rolls: Array[int], start_index: int, frame_index: i
 						marks[2] = "X" if third_roll == 10 else _format_roll_number(third_roll)
 					else:
 						marks[2] = "/" if second_roll + third_roll == 10 else _format_roll_number(third_roll)
-					points = 10 + second_roll + third_roll
+					points = first_roll + second_roll + third_roll
 					resolved = true
 		elif rolls.size() > start_index + 1:
 			var second_roll := rolls[start_index + 1]
@@ -631,14 +655,12 @@ func _get_frame_display_data(rolls: Array[int], start_index: int, frame_index: i
 				if rolls.size() > start_index + 2:
 					var third_roll := rolls[start_index + 2]
 					marks[2] = "X" if third_roll == 10 else _format_roll_number(third_roll)
-					points = 10 + third_roll
+					points = first_roll + second_roll + third_roll
 					resolved = true
 			else:
 				marks[1] = _format_roll_number(second_roll)
 				points = first_roll + second_roll
 				resolved = true
-
-		next_index = rolls.size()
 
 	return {
 		"marks": marks,
