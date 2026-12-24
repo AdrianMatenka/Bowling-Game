@@ -91,6 +91,13 @@ func connect_to_player(ip: String) -> bool:
 	var clean_ip := ip.strip_edges()
 	if not GameSessionData.is_valid_ipv4(clean_ip):
 		push_error("Cannot connect DSU controller: invalid player IP: " + clean_ip)
+		if socket_initialized and dsu_controller != null:
+			dsu_controller.disconnect_from_phone()
+		socket_initialized = false
+		connected = false
+		latest_data.clear()
+		_set_active_player_connected(false)
+		_set_connection_state(&"disconnected")
 		return false
 
 	if dsu_controller == null:
@@ -105,6 +112,9 @@ func connect_to_player(ip: String) -> bool:
 	connection_started_at_msec = Time.get_ticks_msec()
 	reset_swing_state()
 	reset_dpad_state()
+	if GameSessionData.is_started:
+		for player in GameSessionData.players:
+			player.controller_connected = false
 	_set_active_player_connected(false)
 
 	print("Connecting DSU controller to: ", clean_ip)
