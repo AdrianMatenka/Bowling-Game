@@ -7,16 +7,14 @@ var _rng := RandomNumberGenerator.new()
 var _music_player: AudioStreamPlayer
 var _music_stream: AudioStreamWAV
 
-var _ball_release_stream: AudioStreamWAV
-var _ball_roll_stream: AudioStreamWAV
-var _ball_pin_impact_stream: AudioStreamWAV
-var _pin_clack_stream: AudioStreamWAV
+var _ball_roll_stream: AudioStreamOggVorbis
+var _ball_pin_impact_stream: AudioStreamMP3
+var _pin_clack_streams: Array[AudioStreamMP3] = []
 var _strike_stream: AudioStreamWAV
 var _spare_stream: AudioStreamWAV
 var _miss_stream: AudioStreamWAV
 
 var _last_ball_impact_ms: int = 0
-var _last_lane_contact_ms: int = 0
 var _last_pin_clack_ms: int = 0
 
 
@@ -27,10 +25,17 @@ func _ready() -> void:
 	_ensure_audio_bus("Physics", 0.0)
 
 	_music_stream = _build_music_stream()
-	_ball_release_stream = _build_impact_stream(0.26, 95.0, 5, 1)
-	_ball_roll_stream = _build_rolling_stream()
-	_ball_pin_impact_stream = _build_impact_stream(0.78, 72.0, 11, 6)
-	_pin_clack_stream = _build_impact_stream(0.27, 310.0, 18, 2)
+	_ball_roll_stream = load("res://assets/audio/real/ball_roll_loop.ogg") as AudioStreamOggVorbis
+	if _ball_roll_stream != null:
+		_ball_roll_stream.loop = true
+
+	_ball_pin_impact_stream = load("res://assets/audio/real/ball_pin_impact.mp3") as AudioStreamMP3
+	for sample_index in range(1, 7):
+		var pin_path := "res://assets/audio/real/pin_clack_%02d.mp3" % sample_index
+		if ResourceLoader.exists(pin_path):
+			var pin_stream := load(pin_path) as AudioStreamMP3
+			if pin_stream != null:
+				_pin_clack_streams.append(pin_stream)
 	_strike_stream = _build_result_chime([72, 76, 79, 84], 1.15)
 	_spare_stream = _build_result_chime([72, 77, 81], 0.88)
 	_miss_stream = _build_result_chime([55, 50], 0.58)
@@ -66,26 +71,12 @@ func stop_music() -> void:
 		_music_player.stop()
 
 
-func play_ball_release(position: Vector3) -> void:
-	_play_3d(_ball_release_stream, position, -7.0, _rng.randf_range(0.96, 1.04), &"Physics")
-
-
-func play_ball_lane_contact(position: Vector3, speed_mps: float) -> void:
-	var now := Time.get_ticks_msec()
-	if now - _last_lane_contact_ms < 180:
-		return
-	_last_lane_contact_ms = now
-
-	var pitch := clampf(0.92 + speed_mps * 0.012, 0.92, 1.12)
-	_play_3d(_ball_release_stream, position, -12.0, pitch, &"Physics")
-
-
 func create_rolling_player(parent: Node3D) -> AudioStreamPlayer3D:
 	var player := AudioStreamPlayer3D.new()
 	player.name = "BallRollingAudio"
 	player.stream = _ball_roll_stream
 	player.bus = "Physics"
-	player.volume_db = -31.0
+	player.volume_db = -27.0
 	player.pitch_scale = 0.9
 	player.unit_size = 7.0
 	player.max_distance = 42.0
@@ -100,8 +91,8 @@ func update_rolling_player(player: AudioStreamPlayer3D, speed_mps: float) -> voi
 		return
 
 	var intensity := clampf(speed_mps / 11.0, 0.0, 1.0)
-	player.volume_db = lerpf(-32.0, -19.0, intensity)
-	player.pitch_scale = lerpf(0.82, 1.14, intensity)
+	player.volume_db = lerpf(-27.0, -17.0, intensity)
+	player.pitch_scale = lerpf(0.90, 1.08, intensity)
 
 
 func play_ball_pin_impact(position: Vector3) -> void:
@@ -112,22 +103,26 @@ func play_ball_pin_impact(position: Vector3) -> void:
 	_play_3d(
 		_ball_pin_impact_stream,
 		position,
-		-3.5,
-		_rng.randf_range(0.94, 1.06),
+		-4.5,
+		_rng.randf_range(0.96, 1.04),
 		&"Physics"
 	)
 
 
 func play_pin_clack(position: Vector3, hit_rigid_body: bool = true) -> void:
+	if _pin_clack_streams.is_empty():
+		return
+
 	var now := Time.get_ticks_msec()
 	if now - _last_pin_clack_ms < 28:
 		return
 	_last_pin_clack_ms = now
 
-	var pitch := _rng.randf_range(0.88, 1.14)
-	var volume := -9.0 if hit_rigid_body else -12.0
-	_play_3d(_pin_clack_stream, position, volume, pitch, &"Physics")
-
+	var sample_index := _rng.randi_range(0, _pin_clack_streams.size() - 1)
+	var stream := _pin_clack_streams[sample_index]
+	var pitch := _rng.randf_range(0.94, 1.08)
+	var volume := -16.0 if hit_rigid_body else -20.0
+	_play_3d(stream, position, volume, pitch, &"Physics")
 
 func play_strike() -> void:
 	_play_2d(_strike_stream, -5.0, 1.0)
@@ -278,81 +273,6 @@ func _build_music_stream() -> AudioStreamWAV:
 
 	_crossfade_loop_tail(samples, int(float(SAMPLE_RATE) * 0.08))
 	return _make_wav_stream(samples, true)
-
-
-func _build_rolling_stream() -> AudioStreamWAV:
-	var duration := 2.4
-	var sample_count := int(float(SAMPLE_RATE) * duration)
-	var samples := PackedFloat32Array()
-	samples.resize(sample_count)
-
-	for sample_index in range(sample_count):
-		var time := float(sample_index) / float(SAMPLE_RATE)
-		var noise_phase := float(sample_index) * 78.233
-		var noise_value := sin(noise_phase) * 43758.5453
-		noise_value = (noise_value - floor(noise_value)) * 2.0 - 1.0
-
-		var rumble := (
-			0.48 * sin(TAU * 54.0 * time)
-			+ 0.20 * sin(TAU * 108.0 * time + 0.3)
-			+ 0.12 * sin(TAU * 162.0 * time + 0.8)
-		)
-		var texture := noise_value * 0.10
-		var modulation := 0.72 + 0.12 * sin(TAU * 1.15 * time)
-		samples[sample_index] = (rumble + texture) * modulation
-
-	_crossfade_loop_tail(samples, int(float(SAMPLE_RATE) * 0.06))
-	return _make_wav_stream(samples, true)
-
-
-func _build_impact_stream(
-	duration: float,
-	fundamental_hz: float,
-	seed: int,
-	clack_count: int
-) -> AudioStreamWAV:
-	var sample_count := int(float(SAMPLE_RATE) * duration)
-	var samples := PackedFloat32Array()
-	samples.resize(sample_count)
-
-	var clack_times: Array[float] = []
-	for clack_index in range(clack_count):
-		clack_times.append(0.035 + float(clack_index) * 0.055)
-
-	var peak := 0.0
-	for sample_index in range(sample_count):
-		var time := float(sample_index) / float(SAMPLE_RATE)
-		var noise_phase := float(sample_index + seed * 31) * 12.9898
-		var noise_value := sin(noise_phase) * 43758.5453
-		noise_value = (noise_value - floor(noise_value)) * 2.0 - 1.0
-
-		var body_envelope := exp(-time * 13.0)
-		var body_phase := TAU * (fundamental_hz * time - 22.0 * time * time)
-		var value := (
-			sin(body_phase) * 0.50
-			+ sin(body_phase * 2.17 + 0.6) * 0.15
-			+ noise_value * body_envelope * 0.20
-		) * body_envelope
-
-		for clack_index in range(clack_times.size()):
-			var clack_age := time - clack_times[clack_index]
-			if clack_age >= 0.0 and clack_age < 0.10:
-				var clack_envelope := exp(-clack_age * (38.0 + float(clack_index) * 3.0))
-				var resonance_hz := 720.0 + float(clack_index) * 145.0
-				value += (
-					noise_value * 0.28
-					+ sin(TAU * resonance_hz * clack_age) * 0.22
-				) * clack_envelope
-
-		value = clampf(value * 1.5, -1.0, 1.0)
-		samples[sample_index] = value
-		peak = maxf(peak, absf(value))
-
-	if peak > 0.0001:
-		for sample_index in range(sample_count):
-			samples[sample_index] = samples[sample_index] / peak * 0.78
-
-	return _make_wav_stream(samples, false)
 
 
 func _build_result_chime(notes: Array[int], duration: float) -> AudioStreamWAV:

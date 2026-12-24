@@ -118,7 +118,6 @@ func launch(strength: float = 1.0, hook: float = 0.0) -> void:
     var rolling_axis := Vector3(cos(aim_angle_radians), 0.0, sin(aim_angle_radians))
     angular_velocity = rolling_axis.normalized() * initial_rolling_spin * normalized_strength
 
-    AudioManager.play_ball_release(global_position)
     _rolling_audio_player = AudioManager.create_rolling_player(self)
 
     print(
@@ -158,5 +157,3 @@ func _on_body_entered(body: Node) -> void:
 
     if body.is_in_group("bowling_pin"):
         AudioManager.play_ball_pin_impact(global_position)
-    elif body.name == "BowlingLane" or body.name == "Ground":
-        AudioManager.play_ball_lane_contact(global_position, linear_velocity.length())
