@@ -2,15 +2,17 @@ extends Control
 
 const MIN_WINDOW_SIZE := Vector2i(1050, 650)
 
-const COLOR_BACKGROUND := Color("#090f19")
-const COLOR_PANEL := Color("#111c2a")
-const COLOR_CARD := Color("#172638")
-const COLOR_CARD_HOVER := Color("#20364b")
-const COLOR_ACCENT := Color("#19c6c1")
-const COLOR_ACCENT_DARK := Color("#0c777b")
-const COLOR_TEXT := Color("#f3f6f8")
-const COLOR_MUTED := Color("#9aabba")
-const COLOR_WARNING := Color("#ff8b79")
+const COLOR_BACKGROUND := Color("#241917")
+const COLOR_PANEL := Color("#f2e4c9")
+const COLOR_CARD := Color("#f8efdf")
+const COLOR_CARD_HOVER := Color("#ead7b7")
+const COLOR_ACCENT := Color("#96313a")
+const COLOR_ACCENT_DARK := Color("#681f29")
+const COLOR_TEXT := Color("#492f29")
+const COLOR_MUTED := Color("#80695b")
+const COLOR_WARNING := Color("#9d252d")
+const COLOR_BORDER := Color("#673037")
+const COLOR_FIELD := Color("#fff9ee")
 
 var _player_count: int = 1
 var _selected_mode: StringName = &"classic_bowling"
@@ -24,9 +26,15 @@ var _name_fields: Array[LineEdit] = []
 var _ip_fields: Array[LineEdit] = []
 var _player_names: Array[String] = []
 var _player_ips: Array[String] = []
+var _display_font: SystemFont
 
 
 func _ready() -> void:
+	_display_font = SystemFont.new()
+	_display_font.font_names = PackedStringArray(["Georgia", "Times New Roman"])
+	var classic_theme := Theme.new()
+	classic_theme.default_font = _display_font
+	theme = classic_theme
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_shell()
 	_show_player_count()
@@ -34,7 +42,7 @@ func _ready() -> void:
 
 func _build_shell() -> void:
 	var background := ColorRect.new()
-	background.color = Color(0.035, 0.055, 0.075, 0.80)
+	background.color = Color(0.055, 0.025, 0.025, 0.68)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(background)
 
@@ -50,30 +58,30 @@ func _build_shell() -> void:
 	panel.custom_minimum_size = Vector2(760, 560)
 	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	panel.add_theme_stylebox_override("panel", _panel_style(COLOR_PANEL, Color("#26394d"), 22))
+	panel.add_theme_stylebox_override("panel", _panel_style(COLOR_PANEL, COLOR_BORDER, 18))
 	center.add_child(panel)
 
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 32)
-	margin.add_theme_constant_override("margin_right", 32)
-	margin.add_theme_constant_override("margin_top", 26)
-	margin.add_theme_constant_override("margin_bottom", 26)
+	margin.add_theme_constant_override("margin_left", 30)
+	margin.add_theme_constant_override("margin_right", 30)
+	margin.add_theme_constant_override("margin_top", 24)
+	margin.add_theme_constant_override("margin_bottom", 24)
 	panel.add_child(margin)
 
 	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation", 14)
+	layout.add_theme_constant_override("separation", 13)
 	margin.add_child(layout)
 
 	var brand := Label.new()
-	brand.text = "STRIKE  /  ZONE"
-	brand.add_theme_font_size_override("font_size", 15)
-	brand.add_theme_color_override("font_color", COLOR_ACCENT)
+	brand.text = "STRIKE  /  ZONE   •   BOWLING"
+	brand.add_theme_font_size_override("font_size", 14)
+	brand.add_theme_color_override("font_color", COLOR_ACCENT_DARK)
 	brand.add_theme_constant_override("outline_size", 0)
 	layout.add_child(brand)
 
 	var title := Label.new()
 	title.text = "Przygotuj rozgrywkę"
-	title.add_theme_font_size_override("font_size", 31)
+	title.add_theme_font_size_override("font_size", 30)
 	title.add_theme_color_override("font_color", COLOR_TEXT)
 	layout.add_child(title)
 
@@ -84,12 +92,12 @@ func _build_shell() -> void:
 	layout.add_child(subtitle)
 
 	_step_label = Label.new()
-	_step_label.add_theme_font_size_override("font_size", 13)
+	_step_label.add_theme_font_size_override("font_size", 12)
 	_step_label.add_theme_color_override("font_color", COLOR_ACCENT)
 	layout.add_child(_step_label)
 
 	var separator := HSeparator.new()
-	separator.add_theme_color_override("color", Color("#2a3b4e"))
+	separator.add_theme_color_override("color", Color("#b99d7b"))
 	layout.add_child(separator)
 
 	_screen_content = VBoxContainer.new()
@@ -135,16 +143,19 @@ func _show_player_count() -> void:
 
 	for count in range(1, 5):
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(145, 118)
+		button.custom_minimum_size = Vector2(145, 104)
 		button.text = "%d\n%s" % [count, "GRACZ" if count == 1 else "GRACZY"]
 		button.add_theme_font_size_override("font_size", 21)
-		button.add_theme_color_override("font_color", COLOR_TEXT)
+		button.add_theme_color_override(
+			"font_color",
+			Color("#fff2df") if count == _player_count else COLOR_TEXT
+		)
 		button.add_theme_stylebox_override(
 			"normal",
-			_panel_style(COLOR_ACCENT_DARK if count == _player_count else COLOR_CARD, COLOR_ACCENT if count == _player_count else Color("#30445a"), 14)
+			_panel_style(COLOR_ACCENT_DARK if count == _player_count else COLOR_CARD, COLOR_BORDER, 9)
 		)
-		button.add_theme_stylebox_override("hover", _panel_style(COLOR_CARD_HOVER, COLOR_ACCENT, 14))
-		button.add_theme_stylebox_override("pressed", _panel_style(COLOR_ACCENT_DARK, COLOR_ACCENT, 14))
+		button.add_theme_stylebox_override("hover", _panel_style(COLOR_CARD_HOVER, COLOR_ACCENT, 9))
+		button.add_theme_stylebox_override("pressed", _panel_style(COLOR_ACCENT_DARK, COLOR_ACCENT, 9))
 		button.pressed.connect(_on_player_count_selected.bind(count))
 		options.add_child(button)
 
@@ -194,7 +205,7 @@ func _show_player_details() -> void:
 
 	for index in range(_player_count):
 		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", _panel_style(COLOR_CARD, Color("#2a4057"), 12))
+		card.add_theme_stylebox_override("panel", _panel_style(COLOR_CARD, Color("#b99d7b"), 7))
 		cards.add_child(card)
 
 		var row := HBoxContainer.new()
@@ -206,7 +217,7 @@ func _show_player_details() -> void:
 		number.custom_minimum_size = Vector2(38, 0)
 		number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		number.add_theme_font_size_override("font_size", 19)
-		number.add_theme_color_override("font_color", COLOR_ACCENT)
+		number.add_theme_color_override("font_color", COLOR_ACCENT_DARK)
 		row.add_child(number)
 
 		var name_column := VBoxContainer.new()
@@ -368,13 +379,15 @@ func _make_mode_card(title_text: String, description_text: String, status_text: 
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.add_theme_stylebox_override(
 		"normal",
-		_panel_style(COLOR_ACCENT_DARK if enabled else Color("#141d29"), COLOR_ACCENT if enabled else Color("#273342"), 15)
+		_panel_style(COLOR_ACCENT_DARK if enabled else Color("#e6d9c2"), COLOR_BORDER if enabled else Color("#c4b397"), 9)
 	)
-	button.add_theme_stylebox_override("hover", _panel_style(COLOR_CARD_HOVER, COLOR_ACCENT, 15))
-	button.add_theme_color_override("font_color", COLOR_TEXT if enabled else Color("#667584"))
+	button.add_theme_stylebox_override("hover", _panel_style(COLOR_CARD_HOVER, COLOR_ACCENT, 9))
+	button.add_theme_color_override("font_color", Color("#fff2df") if enabled else Color("#8b8072"))
 
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 12)
+	content.add_theme_constant_override("margin_left", 10)
+	content.add_theme_constant_override("margin_top", 10)
 	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -439,35 +452,38 @@ func _make_button(text_value: String, primary: bool) -> Button:
 	button.text = text_value
 	button.custom_minimum_size = Vector2(150 if not primary else 205, 46)
 	button.add_theme_font_size_override("font_size", 15)
-	button.add_theme_color_override("font_color", COLOR_TEXT)
+	button.add_theme_color_override("font_color", Color("#fff2df") if primary else COLOR_TEXT)
 	button.add_theme_stylebox_override(
 		"normal",
-		_panel_style(COLOR_ACCENT_DARK if primary else COLOR_CARD, COLOR_ACCENT if primary else Color("#34485e"), 10)
+		_panel_style(COLOR_ACCENT_DARK if primary else COLOR_CARD, COLOR_BORDER, 7)
 	)
 	button.add_theme_stylebox_override(
 		"hover",
-		_panel_style(COLOR_ACCENT if primary else COLOR_CARD_HOVER, COLOR_ACCENT, 10)
+		_panel_style(COLOR_ACCENT if primary else COLOR_CARD_HOVER, COLOR_BORDER, 7)
 	)
-	button.add_theme_stylebox_override("pressed", _panel_style(Color("#0b565b"), COLOR_ACCENT, 10))
+	button.add_theme_stylebox_override("pressed", _panel_style(Color("#511821"), COLOR_ACCENT, 7))
 	return button
 
 
 func _style_line_edit(field: LineEdit) -> void:
 	field.add_theme_color_override("font_color", COLOR_TEXT)
-	field.add_theme_color_override("font_placeholder_color", Color("#708194"))
+	field.add_theme_color_override("font_placeholder_color", COLOR_MUTED)
 	field.add_theme_font_size_override("font_size", 14)
-	field.add_theme_stylebox_override("normal", _panel_style(Color("#0d1723"), Color("#34485e"), 8))
-	field.add_theme_stylebox_override("focus", _panel_style(Color("#0d1723"), COLOR_ACCENT, 8))
+	field.add_theme_stylebox_override("normal", _panel_style(COLOR_FIELD, Color("#b99d7b"), 5))
+	field.add_theme_stylebox_override("focus", _panel_style(COLOR_FIELD, COLOR_ACCENT, 5))
 
 
 func _panel_style(background: Color, border: Color, radius: int) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = background
 	style.border_color = border
-	style.set_border_width_all(1)
+	style.set_border_width_all(2)
 	style.set_corner_radius_all(radius)
 	style.content_margin_left = 14
 	style.content_margin_right = 14
 	style.content_margin_top = 10
 	style.content_margin_bottom = 10
+	if background == COLOR_PANEL:
+		style.shadow_color = Color(0.08, 0.025, 0.025, 0.30)
+		style.shadow_size = 8
 	return style
