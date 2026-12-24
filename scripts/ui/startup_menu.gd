@@ -28,6 +28,11 @@ var _player_names: Array[String] = []
 var _player_ips: Array[String] = []
 var _display_font: SystemFont
 
+var _setup_background: ColorRect
+var _setup_center: CenterContainer
+var _main_menu_layer: Control
+var _game_camera: Camera3D
+
 
 func _ready() -> void:
 	_display_font = SystemFont.new()
@@ -36,30 +41,35 @@ func _ready() -> void:
 	classic_theme.default_font = _display_font
 	theme = classic_theme
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	_game_camera = get_node_or_null("../../MainCamera") as Camera3D
 	_build_shell()
-	_show_player_count()
+	_setup_background.visible = false
+	_setup_center.visible = false
+	_set_menu_camera(true)
+	_show_main_menu()
 
 
 func _build_shell() -> void:
-	var background := ColorRect.new()
-	background.color = Color(0.055, 0.025, 0.025, 0.68)
-	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(background)
+	_setup_background = ColorRect.new()
+	_setup_background.color = Color(0.055, 0.025, 0.025, 0.68)
+	_setup_background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_setup_background)
 
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.add_theme_constant_override("margin_left", 24)
-	center.add_theme_constant_override("margin_right", 24)
-	center.add_theme_constant_override("margin_top", 20)
-	center.add_theme_constant_override("margin_bottom", 20)
-	add_child(center)
+	_setup_center = CenterContainer.new()
+	_setup_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_setup_center.add_theme_constant_override("margin_left", 24)
+	_setup_center.add_theme_constant_override("margin_right", 24)
+	_setup_center.add_theme_constant_override("margin_top", 20)
+	_setup_center.add_theme_constant_override("margin_bottom", 20)
+	add_child(_setup_center)
 
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(760, 560)
 	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	panel.add_theme_stylebox_override("panel", _panel_style(COLOR_PANEL, COLOR_BORDER, 18))
-	center.add_child(panel)
+	_setup_center.add_child(panel)
 
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 30)
@@ -117,6 +127,235 @@ func _build_shell() -> void:
 	layout.add_child(_footer)
 
 
+func _set_menu_camera(menu_view: bool) -> void:
+	if _game_camera == null:
+		return
+
+	if menu_view:
+		# A static diagonal view reveals more of the hall while the player is in the menus.
+		_game_camera.set_process(false)
+		_game_camera.fov = 63.0
+		_game_camera.global_position = Vector3(5.5, 4.2, 10.0)
+		_game_camera.look_at(Vector3(-0.2, 1.0, -6.5), Vector3.UP)
+	else:
+		# Give the gameplay camera control back to bowling_camera.gd.
+		_game_camera.fov = 55.0
+		_game_camera.set_process(true)
+
+	_game_camera.make_current()
+
+
+func _clear_main_menu() -> void:
+	if _main_menu_layer != null and is_instance_valid(_main_menu_layer):
+		_main_menu_layer.visible = false
+		_main_menu_layer.queue_free()
+		_main_menu_layer = null
+
+
+func _show_main_menu() -> void:
+	_clear_main_menu()
+	_setup_background.visible = false
+	_setup_center.visible = false
+
+	_main_menu_layer = Control.new()
+	_main_menu_layer.name = "MainMenuScreen"
+	_main_menu_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_main_menu_layer)
+
+	var shade := ColorRect.new()
+	shade.color = Color(0.025, 0.018, 0.016, 0.34)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	_main_menu_layer.add_child(shade)
+
+	var logo_area := CenterContainer.new()
+	logo_area.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	logo_area.anchor_top = 0.015
+	logo_area.anchor_bottom = 0.37
+	_main_menu_layer.add_child(logo_area)
+
+	var logo_stack := VBoxContainer.new()
+	logo_stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	logo_stack.add_theme_constant_override("separation", 0)
+	logo_area.add_child(logo_stack)
+
+	var logo_mark := Label.new()
+	logo_mark.text = "🎳"
+	logo_mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	logo_mark.add_theme_font_size_override("font_size", 48)
+	logo_stack.add_child(logo_mark)
+
+	var logo_title := Label.new()
+	logo_title.text = "Bowling"
+	logo_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	logo_title.add_theme_font_size_override("font_size", 58)
+	logo_title.add_theme_color_override("font_color", Color("#f4e7d2"))
+	logo_title.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.8))
+	logo_title.add_theme_constant_override("shadow_offset_x", 2)
+	logo_title.add_theme_constant_override("shadow_offset_y", 3)
+	logo_stack.add_child(logo_title)
+
+	var logo_subtitle := Label.new()
+	logo_subtitle.text = "G  A  M  E"
+	logo_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	logo_subtitle.add_theme_font_size_override("font_size", 19)
+	logo_subtitle.add_theme_color_override("font_color", Color("#f2e4c9"))
+	logo_stack.add_child(logo_subtitle)
+
+	var buttons_area := CenterContainer.new()
+	buttons_area.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	buttons_area.anchor_top = 0.38
+	buttons_area.anchor_bottom = 0.94
+	_main_menu_layer.add_child(buttons_area)
+
+	var buttons := VBoxContainer.new()
+	buttons.custom_minimum_size = Vector2(365, 0)
+	buttons.add_theme_constant_override("separation", 9)
+	buttons_area.add_child(buttons)
+
+	var start_button := _make_main_menu_button("▶    Zacznij grę", true)
+	start_button.pressed.connect(_open_player_setup)
+	buttons.add_child(start_button)
+
+	var settings_button := _make_main_menu_button("⚙    Ustawienia", false)
+	settings_button.pressed.connect(
+		_show_menu_placeholder.bind(
+			"Ustawienia",
+			"Ustawienia grafiki, muzyki i efektów dźwiękowych dodamy w kolejnym etapie."
+		)
+	)
+	buttons.add_child(settings_button)
+
+	var info_button := _make_main_menu_button("ⓘ    Informacje", false)
+	info_button.pressed.connect(
+		_show_menu_placeholder.bind(
+			"Informacje",
+			"Zasady rozgrywki i opis sterowania pojawią się tutaj w kolejnym etapie."
+		)
+	)
+	buttons.add_child(info_button)
+
+	var quit_button := _make_main_menu_button("⏻    Wyjście", false)
+	quit_button.pressed.connect(func() -> void: get_tree().quit())
+	buttons.add_child(quit_button)
+
+	start_button.grab_focus.call_deferred()
+
+
+func _open_player_setup() -> void:
+	_clear_main_menu()
+	_setup_background.visible = true
+	_setup_center.visible = true
+	_show_player_count()
+
+
+func _show_menu_placeholder(title_text: String, description_text: String) -> void:
+	_clear_main_menu()
+
+	_main_menu_layer = Control.new()
+	_main_menu_layer.name = "MenuPlaceholder"
+	_main_menu_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_main_menu_layer)
+
+	var shade := ColorRect.new()
+	shade.color = Color(0.025, 0.018, 0.016, 0.40)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	_main_menu_layer.add_child(shade)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.add_theme_constant_override("margin_left", 24)
+	center.add_theme_constant_override("margin_right", 24)
+	_main_menu_layer.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(500, 220)
+	panel.add_theme_stylebox_override(
+		"panel",
+		_panel_style(Color(0.08, 0.065, 0.055, 0.94), Color("#9a7557"), 14)
+	)
+	center.add_child(panel)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 30)
+	margin.add_theme_constant_override("margin_right", 30)
+	margin.add_theme_constant_override("margin_top", 24)
+	margin.add_theme_constant_override("margin_bottom", 24)
+	panel.add_child(margin)
+
+	var content := VBoxContainer.new()
+	content.alignment = BoxContainer.ALIGNMENT_CENTER
+	content.add_theme_constant_override("separation", 16)
+	margin.add_child(content)
+
+	var title := _make_label(title_text, 30, COLOR_PANEL)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(title)
+
+	var description := _make_label(description_text, 15, Color("#dbcab3"))
+	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(description)
+
+	var back := _make_main_menu_button("←    Wróć do menu", false)
+	back.custom_minimum_size = Vector2(250, 48)
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	back.pressed.connect(_show_main_menu)
+	content.add_child(back)
+
+	back.grab_focus.call_deferred()
+
+
+func _make_main_menu_button(text_value: String, primary: bool) -> Button:
+	var button := Button.new()
+	button.text = text_value
+	button.custom_minimum_size = Vector2(365, 54)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.add_theme_font_size_override("font_size", 20)
+	button.add_theme_color_override("font_color", COLOR_PANEL)
+	button.add_theme_color_override("font_hover_color", Color("#fff7e9"))
+	button.add_theme_color_override("font_pressed_color", Color("#fff7e9"))
+
+	var normal_color := Color("#77242e") if primary else Color(0.055, 0.047, 0.043, 0.91)
+	var hover_color := Color("#92333d") if primary else Color(0.13, 0.105, 0.09, 0.96)
+	var border_color := Color("#d0a06f") if primary else Color("#67564b")
+
+	button.add_theme_stylebox_override(
+		"normal",
+		_main_menu_button_style(normal_color, border_color, primary)
+	)
+	button.add_theme_stylebox_override(
+		"hover",
+		_main_menu_button_style(hover_color, Color("#d4ae83"), true)
+	)
+	button.add_theme_stylebox_override(
+		"pressed",
+		_main_menu_button_style(Color("#541922"), Color("#d0a06f"), true)
+	)
+	button.add_theme_stylebox_override(
+		"focus",
+		_main_menu_button_style(hover_color, Color("#e0c49f"), true)
+	)
+	return button
+
+
+func _main_menu_button_style(background: Color, border: Color, highlighted: bool) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = background
+	style.border_color = border
+	style.set_border_width_all(2 if highlighted else 1)
+	style.set_corner_radius_all(12)
+	style.content_margin_left = 20
+	style.content_margin_right = 20
+	style.content_margin_top = 10
+	style.content_margin_bottom = 10
+	style.shadow_color = Color(0.0, 0.0, 0.0, 0.36)
+	style.shadow_size = 7
+	return style
+
+
 func _show_player_count() -> void:
 	_clear_screen()
 	_step_label.text = "KROK 1 Z 3  ·  LICZBA GRACZY"
@@ -166,6 +405,10 @@ func _show_player_count() -> void:
 	)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_screen_content.add_child(note)
+
+	var back := _make_button("← Menu", false)
+	back.pressed.connect(_show_main_menu)
+	_footer.add_child(back)
 
 	var next := _make_button("Dalej  →", true)
 	next.pressed.connect(_show_player_details)
@@ -442,6 +685,9 @@ func _start_game() -> void:
 	if not GameSessionData.start():
 		_message_label.text = "Nie udało się rozpocząć sesji. Sprawdź dane graczy."
 		return
+
+	# Return the camera to the normal player-following gameplay view.
+	_set_menu_camera(false)
 
 	# The bowling camera and hall are already running behind this overlay.
 	# Starting the session wakes the GameManager and connects the first phone.
