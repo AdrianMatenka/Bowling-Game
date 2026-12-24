@@ -126,11 +126,8 @@ joypads/ignore_joypad_on_unfocused_application=true
 3d/physics_engine="Jolt Physics"
 
 [rendering]
-scaling_3d/mode=2
-scaling_3d/scale=1.0
-textures/default_filters/anisotropic_filtering_level=4
-anti_aliasing/quality/use_taa=false
-anti_aliasing/quality/msaa_3d=0
 
 rendering_device/driver.windows="d3d12"
 lights_and_shadows/multi_bounce_occlusion/enabled=true
+textures/default_filters/anisotropic_filtering_level=4
+scaling_3d/mode=2
