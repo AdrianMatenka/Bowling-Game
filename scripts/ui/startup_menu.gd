@@ -389,9 +389,8 @@ func _make_mode_card(title_text: String, description_text: String, status_text: 
 	button.add_theme_color_override("font_color", Color("#fff2df") if enabled else Color("#8b8072"))
 
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 12)
-	content.add_theme_constant_override("margin_left", 10)
-	content.add_theme_constant_override("margin_top", 10)
+	content.add_theme_constant_override("separation", 14)
+	content.alignment = BoxContainer.ALIGNMENT_CENTER
 	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -411,6 +410,10 @@ func _make_mode_card(title_text: String, description_text: String, status_text: 
 		11,
 		Color("#e6c58e") if enabled else Color("#8b8072")
 	)
+
+	for card_label in [status, title, description]:
+		card_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 	content.add_child(status)
 	content.add_child(title)
