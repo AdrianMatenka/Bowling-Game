@@ -57,12 +57,12 @@ func _ready() -> void:
 	_game_camera = get_node_or_null("../../MainCamera") as Camera3D
 	_bowling_controller = get_node_or_null("../../BowlingController")
 	if _bowling_controller != null:
-		if not _bowling_controller.controller_connected.is_connected(_on_controller_connected):
-			_bowling_controller.controller_connected.connect(_on_controller_connected)
-		if not _bowling_controller.controller_disconnected.is_connected(_on_controller_disconnected):
-			_bowling_controller.controller_disconnected.connect(_on_controller_disconnected)
-		if not _bowling_controller.connection_state_changed.is_connected(_on_controller_connection_state_changed):
-			_bowling_controller.connection_state_changed.connect(_on_controller_connection_state_changed)
+		if _bowling_controller.has_signal("controller_connected") and not _bowling_controller.is_connected("controller_connected", _on_controller_connected):
+			_bowling_controller.connect("controller_connected", _on_controller_connected)
+		if _bowling_controller.has_signal("controller_disconnected") and not _bowling_controller.is_connected("controller_disconnected", _on_controller_disconnected):
+			_bowling_controller.connect("controller_disconnected", _on_controller_disconnected)
+		if _bowling_controller.has_signal("connection_state_changed") and not _bowling_controller.is_connected("connection_state_changed", _on_controller_connection_state_changed):
+			_bowling_controller.connect("connection_state_changed", _on_controller_connection_state_changed)
 	_build_shell()
 
 	if not GameSessionData.session_started.is_connected(_on_game_session_started):
@@ -939,7 +939,7 @@ func _reconnect_player(player_index: int) -> void:
 		return
 	var player: PlayerData = GameSessionData.players[player_index]
 	if _bowling_controller != null:
-		_bowling_controller.connect_to_player(player.controller_ip)
+		_bowling_controller.call("connect_to_player", player.controller_ip)
 	_refresh_phone_cards()
 
 
@@ -1028,7 +1028,7 @@ func _open_player_ip_editor(player_index: int) -> void:
 		player.controller_ip = new_ip
 		_close_player_ip_editor()
 		if GameSessionData.is_started and player_index == GameSessionData.current_player_index and _bowling_controller != null:
-			_bowling_controller.connect_to_player(new_ip)
+			_bowling_controller.call("connect_to_player", new_ip)
 		_refresh_phone_cards()
 	)
 	ip_field.grab_focus.call_deferred()
