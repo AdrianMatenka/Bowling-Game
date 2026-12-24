@@ -219,12 +219,7 @@ func _show_main_menu() -> void:
 	buttons.add_child(start_button)
 
 	var settings_button := _make_main_menu_button("⚙    Ustawienia", false)
-	settings_button.pressed.connect(
-		_show_menu_placeholder.bind(
-			"Ustawienia",
-			"Ustawienia grafiki, muzyki i efektów dźwiękowych dodamy w kolejnym etapie."
-		)
-	)
+	settings_button.pressed.connect(_show_settings_screen)
 	buttons.add_child(settings_button)
 
 	var info_button := _make_main_menu_button("ⓘ    Informacje", false)
@@ -252,6 +247,328 @@ func _open_player_setup() -> void:
 	_setup_background.visible = true
 	_setup_center.visible = true
 	_show_player_count()
+
+
+func _show_settings_screen() -> void:
+	_clear_main_menu()
+
+	_main_menu_layer = Control.new()
+	_main_menu_layer.name = "SettingsScreen"
+	_main_menu_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_main_menu_layer)
+
+	var shade := ColorRect.new()
+	shade.color = Color(0.025, 0.018, 0.016, 0.48)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	_main_menu_layer.add_child(shade)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.add_theme_constant_override("margin_left", 24)
+	center.add_theme_constant_override("margin_right", 24)
+	center.add_theme_constant_override("margin_top", 20)
+	center.add_theme_constant_override("margin_bottom", 20)
+	_main_menu_layer.add_child(center)
+
+	var panel := PanelContainer.new()
+	var viewport_size := get_viewport_rect().size
+	panel.custom_minimum_size = Vector2(
+		minf(viewport_size.x * 0.84, 920.0),
+		minf(viewport_size.y * 0.88, 760.0)
+	)
+	panel.add_theme_stylebox_override(
+		"panel",
+		_panel_style(Color(0.075, 0.060, 0.052, 0.97), Color("#9a7557"), 15)
+	)
+	center.add_child(panel)
+
+	var outer_margin := MarginContainer.new()
+	outer_margin.add_theme_constant_override("margin_left", 28)
+	outer_margin.add_theme_constant_override("margin_right", 28)
+	outer_margin.add_theme_constant_override("margin_top", 22)
+	outer_margin.add_theme_constant_override("margin_bottom", 20)
+	panel.add_child(outer_margin)
+
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 12)
+	outer_margin.add_child(layout)
+
+	var header := HBoxContainer.new()
+	header.alignment = BoxContainer.ALIGNMENT_CENTER
+	layout.add_child(header)
+
+	var heading_column := VBoxContainer.new()
+	heading_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(heading_column)
+
+	var title := _make_label("Ustawienia", 31, COLOR_PANEL)
+	heading_column.add_child(title)
+	var subtitle := _make_label("Dopasuj obraz, dźwięk i sterowanie telefonu.", 14, Color("#dbcab3"))
+	heading_column.add_child(subtitle)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	layout.add_child(scroll)
+
+	var sections := VBoxContainer.new()
+	sections.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sections.add_theme_constant_override("separation", 12)
+	scroll.add_child(sections)
+
+	var graphics_section := _make_settings_section(
+		sections,
+		"GRAFIKA",
+		"Wygładzanie krawędzi i ostrość tekstur na torach."
+	)
+	_add_antialiasing_option(graphics_section)
+	_add_anisotropic_option(graphics_section)
+
+	var audio_section := _make_settings_section(
+		sections,
+		"DŹWIĘK",
+		"Muzyka w tle jest regulowana niezależnie od efektów fizyki i dźwięków rozgrywki."
+	)
+	_add_settings_slider(
+		audio_section,
+		"Muzyka w tle",
+		"Jazz gra ciszej od efektów, niezależnie od ustawienia tego suwaka.",
+		AudioManager.music_volume * 100.0,
+		0.0,
+		100.0,
+		1.0,
+		func(value: float) -> void:
+			AudioManager.set_music_volume(value / 100.0)
+	)
+	_add_settings_slider(
+		audio_section,
+		"Efekty dźwiękowe",
+		"Obejmuje toczenie kuli, zderzenia kręgli oraz sygnały STRIKE i SPARE.",
+		AudioManager.effects_volume * 100.0,
+		0.0,
+		100.0,
+		1.0,
+		func(value: float) -> void:
+			AudioManager.set_effects_volume(value / 100.0)
+	)
+
+	var controller_section := _make_settings_section(
+		sections,
+		"STEROWANIE TELEFONEM",
+		"Regulacja wykrywania zamachu i przechyłu. Zmiany działają od razu i są zapisywane."
+	)
+	_add_settings_slider(
+		controller_section,
+		"Czułość zamachu",
+		"Mniejsza wartość oznacza, że łatwiej wykryć ruch telefonu jako zamach.",
+		AudioManager.controller_swing_threshold,
+		20.0,
+		100.0,
+		1.0,
+		func(value: float) -> void:
+			AudioManager.set_controller_swing_threshold(value)
+			_apply_controller_settings()
+	)
+	_add_settings_slider(
+		controller_section,
+		"Minimalna siła rzutu",
+		"Podniesienie wartości ułatwia wykonanie rzutu nawet przy delikatnym zamachu.",
+		AudioManager.controller_minimum_throw_strength * 100.0,
+		10.0,
+		60.0,
+		1.0,
+		func(value: float) -> void:
+			AudioManager.set_controller_minimum_throw_strength(value / 100.0)
+			_apply_controller_settings()
+	)
+	_add_settings_slider(
+		controller_section,
+		"Czułość rotacji (hook)",
+		"Wyższa wartość mocniej przekłada przechylenie telefonu na rotację kuli.",
+		AudioManager.controller_tilt_adjustment_strength * 100.0,
+		0.0,
+		150.0,
+		1.0,
+		func(value: float) -> void:
+			AudioManager.set_controller_tilt_adjustment_strength(value / 100.0)
+			_apply_controller_settings()
+	)
+	_add_settings_slider(
+		controller_section,
+		"Martwa strefa przechyłu",
+		"Mała strefa neutralna ogranicza przypadkową rotację przy prawie prostym telefonie.",
+		AudioManager.controller_tilt_dead_zone_degrees,
+		0.0,
+		15.0,
+		0.5,
+		func(value: float) -> void:
+			AudioManager.set_controller_tilt_dead_zone(value)
+			_apply_controller_settings(),
+		"°"
+	)
+
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 10)
+	layout.add_child(footer)
+
+	var reset_button := _make_main_menu_button("Przywróć domyślne", false)
+	reset_button.custom_minimum_size = Vector2(220, 48)
+	reset_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	reset_button.add_theme_font_size_override("font_size", 15)
+	reset_button.pressed.connect(func() -> void:
+		AudioManager.reset_user_settings()
+		_apply_controller_settings()
+		_show_settings_screen()
+	)
+	footer.add_child(reset_button)
+
+	var back_button := _make_main_menu_button("←    Wróć do menu", true)
+	back_button.custom_minimum_size = Vector2(240, 48)
+	back_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	back_button.add_theme_font_size_override("font_size", 15)
+	back_button.pressed.connect(_show_main_menu)
+	footer.add_child(back_button)
+
+
+func _make_settings_section(parent: VBoxContainer, title_text: String, description_text: String) -> VBoxContainer:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override(
+		"panel",
+		_panel_style(Color(0.105, 0.083, 0.070, 0.98), Color("#705746"), 10)
+	)
+	parent.add_child(card)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_top", 12)
+	margin.add_theme_constant_override("margin_bottom", 12)
+	card.add_child(margin)
+
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 8)
+	margin.add_child(content)
+
+	var title := _make_label(title_text, 16, Color("#e3bd8f"))
+	content.add_child(title)
+	var description := _make_label(description_text, 12, Color("#c4ad96"))
+	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(description)
+	return content
+
+
+func _add_antialiasing_option(parent: VBoxContainer) -> void:
+	var row := _make_settings_option_row(parent, "Wygładzanie krawędzi", "Wybierz metodę wygładzania obrazu 3D.")
+	var option := OptionButton.new()
+	option.custom_minimum_size = Vector2(235, 38)
+	option.add_item("FSR2 / TAA – domyślne", AudioManager.AA_FSR2)
+	option.add_item("Wyłączone", AudioManager.AA_DISABLED)
+	option.add_item("FXAA", AudioManager.AA_FXAA)
+	option.add_item("SMAA", AudioManager.AA_SMAA)
+	option.add_item("MSAA 2×", AudioManager.AA_MSAA_2X)
+	option.add_item("MSAA 4×", AudioManager.AA_MSAA_4X)
+	option.add_item("MSAA 8×", AudioManager.AA_MSAA_8X)
+	option.add_item("TAA", AudioManager.AA_TAA)
+	for index in range(option.item_count):
+		if option.get_item_id(index) == AudioManager.antialiasing_mode:
+			option.select(index)
+	row.add_child(option)
+	option.item_selected.connect(func(index: int) -> void:
+		AudioManager.set_antialiasing_mode(option.get_item_id(index))
+	)
+	option.add_theme_font_size_override("font_size", 13)
+
+
+func _add_anisotropic_option(parent: VBoxContainer) -> void:
+	var row := _make_settings_option_row(parent, "Filtrowanie tekstur", "Wyższe ustawienie wyostrza tekstury oglądane pod kątem.")
+	var option := OptionButton.new()
+	option.custom_minimum_size = Vector2(235, 38)
+	option.add_item("Wyłączone", 0)
+	option.add_item("2×", 1)
+	option.add_item("4×", 2)
+	option.add_item("8×", 3)
+	option.add_item("16×", 4)
+	for index in range(option.item_count):
+		if option.get_item_id(index) == AudioManager.anisotropic_filtering:
+			option.select(index)
+	row.add_child(option)
+	option.item_selected.connect(func(index: int) -> void:
+		AudioManager.set_anisotropic_filtering(option.get_item_id(index))
+	)
+	option.add_theme_font_size_override("font_size", 13)
+
+
+func _make_settings_option_row(parent: VBoxContainer, title_text: String, description_text: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	parent.add_child(row)
+
+	var labels := VBoxContainer.new()
+	labels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	labels.add_child(_make_label(title_text, 14, COLOR_PANEL))
+	var hint := _make_label(description_text, 11, Color("#c4ad96"))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	labels.add_child(hint)
+	row.add_child(labels)
+	return row
+
+
+func _add_settings_slider(
+	parent: VBoxContainer,
+	title_text: String,
+	description_text: String,
+	initial_value: float,
+	minimum: float,
+	maximum: float,
+	step: float,
+	on_changed: Callable,
+	suffix: String = "%"
+) -> void:
+	var container := VBoxContainer.new()
+	container.add_theme_constant_override("separation", 3)
+	parent.add_child(container)
+
+	var heading := HBoxContainer.new()
+	container.add_child(heading)
+	var title := _make_label(title_text, 14, COLOR_PANEL)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(title)
+
+	var value_label := _make_label("", 13, Color("#e3bd8f"))
+	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	heading.add_child(value_label)
+
+	var slider := HSlider.new()
+	slider.min_value = minimum
+	slider.max_value = maximum
+	slider.step = step
+	slider.value = initial_value
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.custom_minimum_size.y = 22
+	container.add_child(slider)
+
+	var hint := _make_label(description_text, 11, Color("#c4ad96"))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	container.add_child(hint)
+
+	value_label.text = "%s%s" % [str(snappedf(initial_value, step)), suffix]
+	slider.value_changed.connect(func(value: float) -> void:
+		value_label.text = "%s%s" % [str(snappedf(value, step)), suffix]
+		on_changed.call(value)
+	)
+
+
+func _apply_controller_settings() -> void:
+	var controller := get_node_or_null("../../BowlingController")
+	if controller == null:
+		return
+
+	controller.swing_threshold = AudioManager.controller_swing_threshold
+	controller.minimum_throw_strength = AudioManager.controller_minimum_throw_strength
+	controller.tilt_dead_zone_degrees = AudioManager.controller_tilt_dead_zone_degrees
+	controller.tilt_adjustment_strength = AudioManager.controller_tilt_adjustment_strength
 
 
 func _show_menu_placeholder(title_text: String, description_text: String) -> void:

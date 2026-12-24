@@ -3,6 +3,27 @@ extends Node
 const SAMPLE_RATE := 11025
 const MUSIC_VOLUME_DB := -24.0
 
+const SETTINGS_PATH := "user://bowling_settings.cfg"
+
+const AA_FSR2 := 0
+const AA_DISABLED := 1
+const AA_FXAA := 2
+const AA_SMAA := 3
+const AA_MSAA_2X := 4
+const AA_MSAA_4X := 5
+const AA_MSAA_8X := 6
+const AA_TAA := 7
+
+var music_volume: float = 1.0
+var effects_volume: float = 1.0
+var antialiasing_mode: int = AA_FSR2
+var anisotropic_filtering: int = 4
+
+var controller_swing_threshold: float = 50.0
+var controller_minimum_throw_strength: float = 0.30
+var controller_tilt_dead_zone_degrees: float = 0.0
+var controller_tilt_adjustment_strength: float = 1.0
+
 var _rng := RandomNumberGenerator.new()
 var _music_player: AudioStreamPlayer
 var _music_stream: AudioStreamWAV
@@ -20,6 +41,7 @@ var _last_pin_clack_ms: int = 0
 
 func _ready() -> void:
 	_rng.randomize()
+	_load_user_settings()
 	_ensure_audio_bus("Music", 0.0)
 	_ensure_audio_bus("SFX", 0.0)
 	_ensure_audio_bus("Physics", 0.0)
@@ -50,6 +72,153 @@ func _ready() -> void:
 	_music_player.volume_db = MUSIC_VOLUME_DB
 	_music_player.stream = _music_stream
 	add_child(_music_player)
+
+	_apply_audio_settings()
+	_apply_graphics_settings()
+
+
+func _load_user_settings() -> void:
+	var config := ConfigFile.new()
+	var error := config.load(SETTINGS_PATH)
+	if error != OK:
+		return
+
+	music_volume = clampf(float(config.get_value("audio", "music_volume", 1.0)), 0.0, 1.0)
+	effects_volume = clampf(float(config.get_value("audio", "effects_volume", 1.0)), 0.0, 1.0)
+	antialiasing_mode = clampi(int(config.get_value("graphics", "antialiasing_mode", AA_FSR2)), AA_FSR2, AA_TAA)
+	anisotropic_filtering = clampi(int(config.get_value("graphics", "anisotropic_filtering", 4)), 0, 4)
+
+	controller_swing_threshold = clampf(float(config.get_value("controller", "swing_threshold", 50.0)), 20.0, 100.0)
+	controller_minimum_throw_strength = clampf(float(config.get_value("controller", "minimum_throw_strength", 0.30)), 0.10, 0.60)
+	controller_tilt_dead_zone_degrees = clampf(float(config.get_value("controller", "tilt_dead_zone_degrees", 0.0)), 0.0, 15.0)
+	controller_tilt_adjustment_strength = clampf(float(config.get_value("controller", "tilt_adjustment_strength", 1.0)), 0.0, 1.5)
+
+
+func _save_user_settings() -> void:
+	var config := ConfigFile.new()
+	config.set_value("audio", "music_volume", music_volume)
+	config.set_value("audio", "effects_volume", effects_volume)
+	config.set_value("graphics", "antialiasing_mode", antialiasing_mode)
+	config.set_value("graphics", "anisotropic_filtering", anisotropic_filtering)
+	config.set_value("controller", "swing_threshold", controller_swing_threshold)
+	config.set_value("controller", "minimum_throw_strength", controller_minimum_throw_strength)
+	config.set_value("controller", "tilt_dead_zone_degrees", controller_tilt_dead_zone_degrees)
+	config.set_value("controller", "tilt_adjustment_strength", controller_tilt_adjustment_strength)
+
+	var error := config.save(SETTINGS_PATH)
+	if error != OK:
+		push_warning("Could not save bowling settings. Error code: %s" % error)
+
+
+func _apply_audio_settings() -> void:
+	_set_bus_volume("Music", music_volume)
+	_set_bus_volume("SFX", effects_volume)
+	_set_bus_volume("Physics", effects_volume)
+
+
+func _set_bus_volume(bus_name: String, volume: float) -> void:
+	var bus_index := AudioServer.get_bus_index(bus_name)
+	if bus_index < 0:
+		return
+
+	var muted := volume <= 0.001
+	AudioServer.set_bus_mute(bus_index, muted)
+	AudioServer.set_bus_volume_db(bus_index, linear_to_db(maxf(volume, 0.0001)))
+
+
+func _apply_graphics_settings() -> void:
+	var viewport := get_tree().root as Viewport
+	if viewport == null:
+		return
+
+	viewport.msaa_3d = Viewport.MSAA_DISABLED
+	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+	viewport.use_taa = false
+	viewport.scaling_3d_scale = 1.0
+
+	match antialiasing_mode:
+		AA_FSR2:
+			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
+		AA_DISABLED:
+			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		AA_FXAA:
+			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+			viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+		AA_SMAA:
+			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+			viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA
+		AA_MSAA_2X:
+			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+			viewport.msaa_3d = Viewport.MSAA_2X
+		AA_MSAA_4X:
+			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+			viewport.msaa_3d = Viewport.MSAA_4X
+		AA_MSAA_8X:
+			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+			viewport.msaa_3d = Viewport.MSAA_8X
+		AA_TAA:
+			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+			viewport.use_taa = true
+
+	viewport.anisotropic_filtering_level = anisotropic_filtering
+
+
+func set_music_volume(value: float) -> void:
+	music_volume = clampf(value, 0.0, 1.0)
+	_apply_audio_settings()
+	_save_user_settings()
+
+
+func set_effects_volume(value: float) -> void:
+	effects_volume = clampf(value, 0.0, 1.0)
+	_apply_audio_settings()
+	_save_user_settings()
+
+
+func set_antialiasing_mode(value: int) -> void:
+	antialiasing_mode = clampi(value, AA_FSR2, AA_TAA)
+	_apply_graphics_settings()
+	_save_user_settings()
+
+
+func set_anisotropic_filtering(value: int) -> void:
+	anisotropic_filtering = clampi(value, 0, 4)
+	_apply_graphics_settings()
+	_save_user_settings()
+
+
+func set_controller_swing_threshold(value: float) -> void:
+	controller_swing_threshold = clampf(value, 20.0, 100.0)
+	_save_user_settings()
+
+
+func set_controller_minimum_throw_strength(value: float) -> void:
+	controller_minimum_throw_strength = clampf(value, 0.10, 0.60)
+	_save_user_settings()
+
+
+func set_controller_tilt_dead_zone(value: float) -> void:
+	controller_tilt_dead_zone_degrees = clampf(value, 0.0, 15.0)
+	_save_user_settings()
+
+
+func set_controller_tilt_adjustment_strength(value: float) -> void:
+	controller_tilt_adjustment_strength = clampf(value, 0.0, 1.5)
+	_save_user_settings()
+
+
+func reset_user_settings() -> void:
+	music_volume = 1.0
+	effects_volume = 1.0
+	antialiasing_mode = AA_FSR2
+	anisotropic_filtering = 4
+	controller_swing_threshold = 50.0
+	controller_minimum_throw_strength = 0.30
+	controller_tilt_dead_zone_degrees = 0.0
+	controller_tilt_adjustment_strength = 1.0
+	_apply_audio_settings()
+	_apply_graphics_settings()
+	_save_user_settings()
 
 
 func _ensure_audio_bus(bus_name: String, volume_db: float) -> void:

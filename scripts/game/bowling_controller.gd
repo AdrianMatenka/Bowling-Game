@@ -72,6 +72,8 @@ func _ready():
 	print("Initializing DSU Controller...")
 	dsu_controller = DSUController.new()
 
+	_apply_saved_control_settings()
+
 	# The startup menu collects the player IPs first. The GameManager opens
 	# the active player's DSU connection after GameSessionData starts.
 	if GameSessionData.is_started:
@@ -402,3 +404,10 @@ func disconnect_from_phone():
 
 	controller_disconnected.emit()
 	print("DSU disconnected")
+
+
+func _apply_saved_control_settings() -> void:
+	swing_threshold = AudioManager.controller_swing_threshold
+	minimum_throw_strength = AudioManager.controller_minimum_throw_strength
+	tilt_dead_zone_degrees = AudioManager.controller_tilt_dead_zone_degrees
+	tilt_adjustment_strength = AudioManager.controller_tilt_adjustment_strength
