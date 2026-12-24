@@ -374,7 +374,7 @@ func _show_settings_screen() -> void:
 	_add_settings_slider(
 		controller_section,
 		"Minimalna siła rzutu",
-		"Podniesienie wartości ułatwia wykonanie rzutu nawet przy delikatnym zamachu.",
+		"Określa minimalną siłę rzutu po wykryciu zaakceptowanego zamachu.",
 		AudioManager.controller_minimum_throw_strength * 100.0,
 		10.0,
 		60.0,
@@ -403,9 +403,7 @@ func _show_settings_screen() -> void:
 		0.0,
 		15.0,
 		0.5,
-		func(value: float) -> void:
-			AudioManager.set_controller_tilt_dead_zone(value)
-			_apply_controller_settings(),
+		_on_dead_zone_slider_changed,
 		"°"
 	)
 
@@ -423,6 +421,10 @@ func _show_settings_screen() -> void:
 		_show_settings_screen()
 	)
 	footer.add_child(reset_button)
+
+	var footer_spacer := Control.new()
+	footer_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(footer_spacer)
 
 	var back_button := _make_main_menu_button("←    Wróć do menu", true)
 	back_button.custom_minimum_size = Vector2(240, 48)
@@ -560,15 +562,20 @@ func _add_settings_slider(
 	)
 
 
+func _on_dead_zone_slider_changed(value: float) -> void:
+	AudioManager.set_controller_tilt_dead_zone(value)
+	_apply_controller_settings()
+
+
 func _apply_controller_settings() -> void:
 	var controller := get_node_or_null("../../BowlingController")
 	if controller == null:
 		return
 
-	controller.swing_threshold = AudioManager.controller_swing_threshold
-	controller.minimum_throw_strength = AudioManager.controller_minimum_throw_strength
-	controller.tilt_dead_zone_degrees = AudioManager.controller_tilt_dead_zone_degrees
-	controller.tilt_adjustment_strength = AudioManager.controller_tilt_adjustment_strength
+	controller.set("swing_threshold", AudioManager.controller_swing_threshold)
+	controller.set("minimum_throw_strength", AudioManager.controller_minimum_throw_strength)
+	controller.set("tilt_dead_zone_degrees", AudioManager.controller_tilt_dead_zone_degrees)
+	controller.set("tilt_adjustment_strength", AudioManager.controller_tilt_adjustment_strength)
 
 
 func _show_menu_placeholder(title_text: String, description_text: String) -> void:
