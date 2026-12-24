@@ -40,6 +40,7 @@ var _last_pin_clack_ms: int = 0
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_rng.randomize()
 	_load_user_settings()
 	_ensure_audio_bus("Music", 0.0)

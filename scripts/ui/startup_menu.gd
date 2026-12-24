@@ -32,9 +32,15 @@ var _setup_background: ColorRect
 var _setup_center: CenterContainer
 var _main_menu_layer: Control
 var _game_camera: Camera3D
+var _bowling_controller: Node
+var _confirmation_dialog_open: bool = false
+var _settings_return_to_game: bool = false
+var _game_overlay_active: bool = false
+var _tree_was_paused_before_overlay: bool = false
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_display_font = SystemFont.new()
 	_display_font.font_names = PackedStringArray(["Georgia", "Times New Roman"])
 	var classic_theme := Theme.new()
@@ -43,6 +49,8 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	_game_camera = get_node_or_null("../../MainCamera") as Camera3D
+	_bowling_controller = get_node_or_null("../../BowlingController")
+	_connect_controller_menu_signals()
 	_build_shell()
 	_setup_background.visible = false
 	_setup_center.visible = false
@@ -219,7 +227,7 @@ func _show_main_menu() -> void:
 	buttons.add_child(start_button)
 
 	var settings_button := _make_main_menu_button("⚙    Ustawienia", false)
-	settings_button.pressed.connect(_show_settings_screen)
+	settings_button.pressed.connect(_open_settings_from_menu)
 	buttons.add_child(settings_button)
 
 	var info_button := _make_main_menu_button("ⓘ    Informacje", false)
@@ -242,6 +250,200 @@ func _open_player_setup() -> void:
 	_setup_background.visible = true
 	_setup_center.visible = true
 	_show_player_count()
+
+
+func _connect_controller_menu_signals() -> void:
+	if _bowling_controller == null:
+		return
+
+	_bowling_controller.home_requested.connect(_on_controller_home_requested)
+	_bowling_controller.settings_requested.connect(_on_controller_settings_requested)
+	_bowling_controller.ui_confirm_pressed.connect(_on_controller_ui_confirm_pressed)
+	_bowling_controller.ui_cancel_pressed.connect(_on_controller_ui_cancel_pressed)
+
+
+func _set_controller_ui_overlay(active: bool) -> void:
+	if _bowling_controller != null and _bowling_controller.has_method("set_ui_overlay_active"):
+		_bowling_controller.call("set_ui_overlay_active", active)
+
+
+func _pause_game_for_overlay() -> void:
+	if not _game_overlay_active:
+		_tree_was_paused_before_overlay = get_tree().paused
+		_game_overlay_active = true
+
+	get_tree().paused = true
+	_set_controller_ui_overlay(true)
+
+
+func _resume_game_from_overlay() -> void:
+	_set_controller_ui_overlay(false)
+	get_tree().paused = _tree_was_paused_before_overlay
+	_game_overlay_active = false
+
+
+func _on_controller_home_requested() -> void:
+	if not GameSessionData.is_started or _confirmation_dialog_open:
+		return
+
+	_show_exit_confirmation()
+
+
+func _on_controller_settings_requested() -> void:
+	if not GameSessionData.is_started or _settings_return_to_game:
+		return
+
+	_open_settings_from_game()
+
+
+func _on_controller_ui_confirm_pressed() -> void:
+	if _confirmation_dialog_open:
+		_confirm_return_to_main_menu()
+
+
+func _on_controller_ui_cancel_pressed() -> void:
+	if _confirmation_dialog_open:
+		_cancel_return_to_game()
+	elif _settings_return_to_game:
+		_close_settings_screen()
+
+
+func _show_exit_confirmation() -> void:
+	if not GameSessionData.is_started or _confirmation_dialog_open:
+		return
+
+	if _settings_return_to_game:
+		_settings_return_to_game = false
+
+	_pause_game_for_overlay()
+	_confirmation_dialog_open = true
+	_clear_main_menu()
+
+	_main_menu_layer = Control.new()
+	_main_menu_layer.name = "ReturnToMenuConfirmation"
+	_main_menu_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_main_menu_layer)
+
+	var shade := ColorRect.new()
+	shade.color = Color(0.018, 0.012, 0.010, 0.64)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	_main_menu_layer.add_child(shade)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.add_theme_constant_override("margin_left", 24)
+	center.add_theme_constant_override("margin_right", 24)
+	center.add_theme_constant_override("margin_top", 20)
+	center.add_theme_constant_override("margin_bottom", 20)
+	_main_menu_layer.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(520, 265)
+	panel.add_theme_stylebox_override(
+		"panel",
+		_panel_style(Color(0.075, 0.060, 0.052, 0.98), Color("#b58c63"), 16)
+	)
+	center.add_child(panel)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 30)
+	margin.add_theme_constant_override("margin_right", 30)
+	margin.add_theme_constant_override("margin_top", 26)
+	margin.add_theme_constant_override("margin_bottom", 24)
+	panel.add_child(margin)
+
+	var content := VBoxContainer.new()
+	content.alignment = BoxContainer.ALIGNMENT_CENTER
+	content.add_theme_constant_override("separation", 16)
+	margin.add_child(content)
+
+	var title := _make_label("Wrócić do menu?", 28, COLOR_PANEL)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(title)
+
+	var message := _make_label(
+		"Bieżąca rozgrywka zostanie zakończona. Niezapisany wynik tej sesji przepadnie.",
+		14,
+		Color("#dbcab3")
+	)
+	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(message)
+
+	var hint := _make_label("A  —  TAK, WRÓĆ DO MENU       B  —  NIE, KONTYNUUJ", 12, Color("#e3bd8f"))
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(hint)
+
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 12)
+	content.add_child(buttons)
+
+	var confirm_button := _make_main_menu_button("A   Tak, wróć do menu", true)
+	confirm_button.custom_minimum_size = Vector2(220, 48)
+	confirm_button.add_theme_font_size_override("font_size", 14)
+	confirm_button.pressed.connect(_confirm_return_to_main_menu)
+	buttons.add_child(confirm_button)
+
+	var cancel_button := _make_main_menu_button("B   Kontynuuj grę", false)
+	cancel_button.custom_minimum_size = Vector2(190, 48)
+	cancel_button.add_theme_font_size_override("font_size", 14)
+	cancel_button.pressed.connect(_cancel_return_to_game)
+	buttons.add_child(cancel_button)
+
+	cancel_button.grab_focus.call_deferred()
+
+
+func _confirm_return_to_main_menu() -> void:
+	if not _confirmation_dialog_open:
+		return
+
+	_confirmation_dialog_open = false
+	if _bowling_controller != null and _bowling_controller.has_method("disconnect_from_phone"):
+		_bowling_controller.call("disconnect_from_phone")
+
+	GameSessionData.reset()
+	AudioManager.stop_music()
+	_set_controller_ui_overlay(false)
+	get_tree().paused = false
+	_game_overlay_active = false
+	_settings_return_to_game = false
+
+	# Reloading the game scene resets the scorekeeper and physics to a clean menu state.
+	get_tree().reload_current_scene()
+
+
+func _cancel_return_to_game() -> void:
+	if not _confirmation_dialog_open:
+		return
+
+	_confirmation_dialog_open = false
+	_clear_main_menu()
+	_resume_game_from_overlay()
+
+
+func _open_settings_from_menu() -> void:
+	_settings_return_to_game = false
+	_show_settings_screen()
+
+
+func _open_settings_from_game() -> void:
+	if _settings_return_to_game or not GameSessionData.is_started:
+		return
+
+	_settings_return_to_game = true
+	_pause_game_for_overlay()
+	_show_settings_screen()
+
+
+func _close_settings_screen() -> void:
+	_clear_main_menu()
+	if _settings_return_to_game:
+		_settings_return_to_game = false
+		_resume_game_from_overlay()
+	else:
+		_show_main_menu()
 
 
 func _show_settings_screen() -> void:
@@ -421,11 +623,12 @@ func _show_settings_screen() -> void:
 	footer_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(footer_spacer)
 
-	var back_button := _make_main_menu_button("←    Wróć do menu", true)
+	var back_label := "←    Wróć do gry" if _settings_return_to_game else "←    Wróć do menu"
+	var back_button := _make_main_menu_button(back_label, true)
 	back_button.custom_minimum_size = Vector2(240, 48)
 	back_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	back_button.add_theme_font_size_override("font_size", 15)
-	back_button.pressed.connect(_show_main_menu)
+	back_button.pressed.connect(_close_settings_screen)
 	footer.add_child(back_button)
 
 
