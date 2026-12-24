@@ -223,12 +223,7 @@ func _show_main_menu() -> void:
 	buttons.add_child(settings_button)
 
 	var info_button := _make_main_menu_button("ⓘ    Informacje", false)
-	info_button.pressed.connect(
-		_show_menu_placeholder.bind(
-			"Informacje",
-			"Zasady rozgrywki i opis sterowania pojawią się tutaj w kolejnym etapie."
-		)
-	)
+	info_button.pressed.connect(_show_info_screen)
 	buttons.add_child(info_button)
 
 	var quit_button := _make_main_menu_button("⏻    Wyjście", false)
@@ -576,6 +571,168 @@ func _apply_controller_settings() -> void:
 	controller.set("minimum_throw_strength", AudioManager.controller_minimum_throw_strength)
 	controller.set("tilt_dead_zone_degrees", AudioManager.controller_tilt_dead_zone_degrees)
 	controller.set("tilt_adjustment_strength", AudioManager.controller_tilt_adjustment_strength)
+
+
+func _show_info_screen() -> void:
+	_clear_main_menu()
+
+	_main_menu_layer = Control.new()
+	_main_menu_layer.name = "InformationScreen"
+	_main_menu_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_main_menu_layer)
+
+	var shade := ColorRect.new()
+	shade.color = Color(0.025, 0.018, 0.016, 0.48)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	_main_menu_layer.add_child(shade)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.add_theme_constant_override("margin_left", 24)
+	center.add_theme_constant_override("margin_right", 24)
+	center.add_theme_constant_override("margin_top", 20)
+	center.add_theme_constant_override("margin_bottom", 20)
+	_main_menu_layer.add_child(center)
+
+	var panel := PanelContainer.new()
+	var viewport_size := get_viewport_rect().size
+	panel.custom_minimum_size = Vector2(
+		minf(viewport_size.x * 0.84, 920.0),
+		minf(viewport_size.y * 0.88, 760.0)
+	)
+	panel.add_theme_stylebox_override(
+		"panel",
+		_panel_style(Color(0.075, 0.060, 0.052, 0.97), Color("#9a7557"), 15)
+	)
+	center.add_child(panel)
+
+	var outer_margin := MarginContainer.new()
+	outer_margin.add_theme_constant_override("margin_left", 28)
+	outer_margin.add_theme_constant_override("margin_right", 28)
+	outer_margin.add_theme_constant_override("margin_top", 22)
+	outer_margin.add_theme_constant_override("margin_bottom", 20)
+	panel.add_child(outer_margin)
+
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 12)
+	outer_margin.add_child(layout)
+
+	var title := _make_label("Informacje", 31, COLOR_PANEL)
+	layout.add_child(title)
+	var subtitle := _make_label("Zasady gry, sterowanie i kilka wskazówek przed pierwszym rzutem.", 14, Color("#dbcab3"))
+	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layout.add_child(subtitle)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	layout.add_child(scroll)
+
+	var sections := VBoxContainer.new()
+	sections.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sections.add_theme_constant_override("separation", 12)
+	scroll.add_child(sections)
+
+	_add_info_section(
+		sections,
+		"O GRZE",
+		"Bowling Game przenosi klasyczne kręgle do cyfrowej kręgielni. Możesz zagrać samodzielnie albo zebrać ekipę i rywalizować na tych samych torach.",
+		[
+			"Od 1 do 4 graczy w jednej rozgrywce.",
+			"Każdy gracz używa własnego telefonu jako kontrolera ruchowego.",
+			"Obecnie dostępny jest klasyczny tryb kręgli: 10 rund i standardowa punktacja."
+		]
+	)
+
+	_add_info_section(
+		sections,
+		"ZASADY PUNKTACJI",
+		"Celem jest strącić jak najwięcej kręgli w każdej rundzie i zdobyć jak najwyższy wynik.",
+		[
+			"STRIKE (X) — strącasz wszystkie 10 kręgli pierwszym rzutem. Otrzymujesz 10 punktów oraz punkty z dwóch kolejnych rzutów jako bonus.",
+			"SPARE (/) — strącasz wszystkie 10 kręgli w dwóch rzutach. Otrzymujesz 10 punktów oraz punkty z następnego rzutu jako bonus.",
+		"OTWARTA RUNDA — jeśli po dwóch rzutach zostaną kręgle, zdobywasz tyle punktów, ile łącznie udało się strącić.",
+			"RUNDA 10 — po STRIKE lub SPARE otrzymujesz dodatkowy rzut lub rzuty, aby rozliczyć bonus.",
+			"Perfekcyjna gra to 12 STRIKE'ów i maksymalnie 300 punktów."
+		]
+	)
+
+	_add_info_section(
+		sections,
+		"STEROWANIE TELEFONEM",
+		"Połącz telefon z grą, korzystając z adresu IP podanego podczas konfiguracji graczy. Przyciski kontrolera mają następujące funkcje:",
+		[
+			"A — włącza lub wyłącza tryb celowania.",
+			"D-pad ← / → — poza trybem celowania przesuwa kulę w lewo lub prawo. W trybie celowania zmienia kierunek rzutu.",
+			"B — przytrzymaj przycisk, wykonaj zamach telefonem i puść go, aby wykonać rzut. Rzut zostanie zarejestrowany po wykryciu odpowiednio wyraźnego ruchu.",
+			"Przechylenie telefonu — wpływa na rotację kuli (hook).",
+			"Przycisk 1 — włącza lub wyłącza przybliżenie kamery."
+		]
+	)
+
+	_add_info_section(
+		sections,
+		"WARTO WIEDZIEĆ",
+		"Kilka rzeczy, które ułatwią rozpoczęcie gry:",
+		[
+			"Komputer i telefony muszą być połączone z tą samą siecią lokalną Wi-Fi.",
+			"Wpisz aktualny adres IPv4 każdego telefonu w konfiguracji graczy. Każdy adres musi być unikalny.",
+			"Przed rzutem ustaw kulę D-padem, a następnie włącz tryb celowania przyciskiem A, aby precyzyjniej ustawić kierunek.",
+			"Jeśli zamach trudno wykryć lub kula zbyt mocno skręca, zajrzyj do sekcji Sterowanie telefonem w Ustawieniach."
+		]
+	)
+
+	var footer := HBoxContainer.new()
+	footer.alignment = BoxContainer.ALIGNMENT_END
+	layout.add_child(footer)
+
+	var back_button := _make_main_menu_button("←    Wróć do menu", true)
+	back_button.custom_minimum_size = Vector2(240, 48)
+	back_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	back_button.add_theme_font_size_override("font_size", 15)
+	back_button.pressed.connect(_show_main_menu)
+	footer.add_child(back_button)
+
+	back_button.grab_focus.call_deferred()
+
+
+func _add_info_section(
+	parent: VBoxContainer,
+	title_text: String,
+	introduction: String,
+	items: Array[String]
+) -> void:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override(
+		"panel",
+		_panel_style(Color(0.105, 0.083, 0.070, 0.98), Color("#705746"), 10)
+	)
+	parent.add_child(card)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_top", 12)
+	margin.add_theme_constant_override("margin_bottom", 12)
+	card.add_child(margin)
+
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 7)
+	margin.add_child(content)
+
+	var heading := _make_label(title_text, 16, Color("#e3bd8f"))
+	content.add_child(heading)
+
+	var intro := _make_label(introduction, 13, Color("#dbcab3"))
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(intro)
+
+	for item in items:
+		var entry := _make_label("•  " + item, 12, Color("#f0e4d3"))
+		entry.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		content.add_child(entry)
 
 
 func _show_menu_placeholder(title_text: String, description_text: String) -> void:
