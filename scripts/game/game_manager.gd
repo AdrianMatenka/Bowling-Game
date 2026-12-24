@@ -1016,7 +1016,7 @@ func _on_throw_requested(strength: float, hook: float) -> void:
 	if ball.has_launched:
 		print("Throw ignored: ball is already launched.")
 		return
-	if not bowling_controller.connected:
+	if not bool(bowling_controller.get("connected")):
 		print("Throw blocked: active player's phone is disconnected.")
 		return
 

@@ -645,10 +645,11 @@ func _show_settings_screen() -> void:
 	sections.add_theme_constant_override("separation", 12)
 	scroll.add_child(sections)
 
-	var phones_page := Control.new()
-	phones_page.name = "Telefony"
-	tabs.add_child(phones_page)
-	_build_phone_settings_page(phones_page)
+	if _settings_return_to_game and GameSessionData.is_started:
+		var phones_page := Control.new()
+		phones_page.name = "Telefony"
+		tabs.add_child(phones_page)
+		_build_phone_settings_page(phones_page)
 
 	var graphics_section := _make_settings_section(
 		sections,
