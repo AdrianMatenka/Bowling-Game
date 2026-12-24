@@ -13,6 +13,7 @@ var has_launched: bool = false
 var hook_amount: float = 0.0
 var aim_angle_radians: float = 0.0
 var dpad_movement_axis: float = 0.0
+var _rolling_audio_player: AudioStreamPlayer3D
 
 @export var keyboard_movement_speed: float = 3.0
 @export var dpad_movement_speed: float = 0.65
@@ -23,6 +24,7 @@ func _ready() -> void:
     spawn_position = global_position
     freeze = true
     process_priority = 1
+    body_entered.connect(_on_body_entered)
 
 
 func _process(delta: float) -> void:
@@ -37,6 +39,8 @@ func _physics_process(delta: float) -> void:
         return
     if has_launched:
         handle_in_flight_movement()
+        if _rolling_audio_player != null and is_instance_valid(_rolling_audio_player):
+            AudioManager.update_rolling_player(_rolling_audio_player, linear_velocity.length())
     handle_actions()
 
 
@@ -114,6 +118,9 @@ func launch(strength: float = 1.0, hook: float = 0.0) -> void:
     var rolling_axis := Vector3(cos(aim_angle_radians), 0.0, sin(aim_angle_radians))
     angular_velocity = rolling_axis.normalized() * initial_rolling_spin * normalized_strength
 
+    AudioManager.play_ball_release(global_position)
+    _rolling_audio_player = AudioManager.create_rolling_player(self)
+
     print(
         "Ball launched! Impulse: ",
         final_impulse,
@@ -126,6 +133,11 @@ func launch(strength: float = 1.0, hook: float = 0.0) -> void:
 
 
 func reset_ball() -> void:
+    if _rolling_audio_player != null and is_instance_valid(_rolling_audio_player):
+        _rolling_audio_player.stop()
+        _rolling_audio_player.queue_free()
+    _rolling_audio_player = null
+
     freeze = true
 
     linear_velocity = Vector3.ZERO
@@ -138,3 +150,10 @@ func reset_ball() -> void:
     has_launched = false
     hook_amount = 0.0
     dpad_movement_axis = 0.0
+
+
+func _on_body_entered(body: Node) -> void:
+    if not has_launched:
+        return
+    if body.is_in_group("bowling_pin"):
+        AudioManager.play_ball_pin_impact(global_position)
