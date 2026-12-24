@@ -10,10 +10,6 @@ signal aim_mode_changed(enabled: bool)
 signal aim_adjusted(direction: int)
 signal zoom_toggle_requested
 signal throw_preparation_started
-signal home_requested
-signal settings_requested
-signal ui_confirm_pressed
-signal ui_cancel_pressed
 
 # Wartości odczytane w pionowej pozycji telefonu.
 # Są tymczasowe i będą później kalibrowane.
@@ -52,10 +48,7 @@ var latest_data: Dictionary = {}
 
 var button_a_previous: bool = false
 var button_one_previous: bool = false
-var button_two_previous: bool = false
-var button_home_previous: bool = false
 var button_b_previous: bool = false
-var ui_overlay_active: bool = false
 var aim_mode_active: bool = false
 var position_axis: float = 0.0
 var position_release_time: float = 0.0
@@ -76,7 +69,6 @@ var prepared_hook_amount: float = 0.0
 
 
 func _ready():
-	process_mode = Node.PROCESS_MODE_ALWAYS
 	print("Initializing DSU Controller...")
 	dsu_controller = DSUController.new()
 
@@ -145,57 +137,10 @@ func _process(delta):
 		return
 
 	controller_data_updated.emit(latest_data)
-	process_menu_buttons()
-
-	if ui_overlay_active:
-		process_ui_overlay_buttons()
-		return
-
 	process_aim_button()
 	process_zoom_button()
 	process_dpad(delta)
 	process_swing()
-
-
-func process_menu_buttons() -> void:
-	var home_pressed := bool(latest_data.get("button_home", false))
-	if home_pressed and not button_home_previous:
-		home_requested.emit()
-	button_home_previous = home_pressed
-
-	var two_pressed := bool(latest_data.get("button_two", false))
-	if two_pressed and not button_two_previous:
-		settings_requested.emit()
-	button_two_previous = two_pressed
-
-
-func process_ui_overlay_buttons() -> void:
-	var a_pressed := bool(latest_data.get("button_a", false))
-	var b_pressed := bool(latest_data.get("button_b", false))
-
-	if a_pressed and not button_a_previous:
-		ui_confirm_pressed.emit()
-	if b_pressed and not button_b_previous:
-		ui_cancel_pressed.emit()
-
-	button_a_previous = a_pressed
-	button_b_previous = b_pressed
-	button_one_previous = bool(latest_data.get("button_one", false))
-	reset_swing_state()
-	set_position_axis(0.0)
-	reset_dpad_repeat_state()
-
-
-func set_ui_overlay_active(active: bool) -> void:
-	ui_overlay_active = active
-	button_a_previous = bool(latest_data.get("button_a", false))
-	button_b_previous = bool(latest_data.get("button_b", false))
-	button_one_previous = bool(latest_data.get("button_one", false))
-	button_two_previous = bool(latest_data.get("button_two", false))
-	button_home_previous = bool(latest_data.get("button_home", false))
-	reset_swing_state()
-	set_position_axis(0.0)
-	reset_dpad_state()
 
 
 func process_aim_button():
@@ -436,8 +381,6 @@ func reset_swing_state():
 func reset_dpad_state():
 	button_a_previous = false
 	button_one_previous = false
-	button_two_previous = false
-	button_home_previous = false
 	set_position_axis(0.0)
 	position_release_time = 0.0
 	reset_dpad_repeat_state()

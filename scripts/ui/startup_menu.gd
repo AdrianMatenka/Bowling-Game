@@ -33,6 +33,8 @@ var _setup_center: CenterContainer
 var _main_menu_layer: Control
 var _game_camera: Camera3D
 var _bowling_controller: Node
+var _in_game_menu_button: Button
+var _in_game_menu_open: bool = false
 var _confirmation_dialog_open: bool = false
 var _settings_return_to_game: bool = false
 var _game_overlay_active: bool = false
@@ -47,15 +49,23 @@ func _ready() -> void:
 	classic_theme.default_font = _display_font
 	theme = classic_theme
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	_game_camera = get_node_or_null("../../MainCamera") as Camera3D
 	_bowling_controller = get_node_or_null("../../BowlingController")
-	_connect_controller_menu_signals()
 	_build_shell()
+
+	if not GameSessionData.session_started.is_connected(_on_game_session_started):
+		GameSessionData.session_started.connect(_on_game_session_started)
+
 	_setup_background.visible = false
 	_setup_center.visible = false
-	_set_menu_camera(true)
-	_show_main_menu()
+	if GameSessionData.is_started:
+		_on_game_session_started()
+		_set_menu_camera(false)
+	else:
+		_set_menu_camera(true)
+		_show_main_menu()
 
 
 func _build_shell() -> void:
@@ -162,6 +172,8 @@ func _clear_main_menu() -> void:
 
 func _show_main_menu() -> void:
 	_clear_main_menu()
+	if _in_game_menu_button != null and is_instance_valid(_in_game_menu_button):
+		_in_game_menu_button.visible = false
 	_setup_background.visible = false
 	_setup_center.visible = false
 
@@ -252,60 +264,144 @@ func _open_player_setup() -> void:
 	_show_player_count()
 
 
-func _connect_controller_menu_signals() -> void:
-	if _bowling_controller == null:
+func _on_game_session_started() -> void:
+	_setup_background.visible = false
+	_setup_center.visible = false
+	visible = true
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_create_in_game_menu_button()
+
+
+func _create_in_game_menu_button() -> void:
+	if _in_game_menu_button != null and is_instance_valid(_in_game_menu_button):
+		_in_game_menu_button.visible = true
 		return
 
-	_bowling_controller.home_requested.connect(_on_controller_home_requested)
-	_bowling_controller.settings_requested.connect(_on_controller_settings_requested)
-	_bowling_controller.ui_confirm_pressed.connect(_on_controller_ui_confirm_pressed)
-	_bowling_controller.ui_cancel_pressed.connect(_on_controller_ui_cancel_pressed)
-
-
-func _set_controller_ui_overlay(active: bool) -> void:
-	if _bowling_controller != null and _bowling_controller.has_method("set_ui_overlay_active"):
-		_bowling_controller.call("set_ui_overlay_active", active)
+	_in_game_menu_button = Button.new()
+	_in_game_menu_button.name = "InGameMenuButton"
+	_in_game_menu_button.text = "☰"
+	_in_game_menu_button.custom_minimum_size = Vector2(44, 44)
+	_in_game_menu_button.position = Vector2(18, 18)
+	_in_game_menu_button.z_index = 100
+	_in_game_menu_button.focus_mode = Control.FOCUS_NONE
+	_in_game_menu_button.add_theme_font_size_override("font_size", 25)
+	_in_game_menu_button.add_theme_color_override("font_color", COLOR_PANEL)
+	_in_game_menu_button.add_theme_color_override("font_hover_color", Color("#fff7e9"))
+	_in_game_menu_button.add_theme_stylebox_override(
+		"normal",
+		_main_menu_button_style(Color(0.055, 0.047, 0.043, 0.82), Color("#8d745f"), false)
+	)
+	_in_game_menu_button.add_theme_stylebox_override(
+		"hover",
+		_main_menu_button_style(Color("#77242e"), Color("#d0a06f"), true)
+	)
+	_in_game_menu_button.add_theme_stylebox_override(
+		"pressed",
+		_main_menu_button_style(Color("#541922"), Color("#d0a06f"), true)
+	)
+	_in_game_menu_button.pressed.connect(_toggle_in_game_menu)
+	add_child(_in_game_menu_button)
 
 
 func _pause_game_for_overlay() -> void:
 	if not _game_overlay_active:
 		_tree_was_paused_before_overlay = get_tree().paused
 		_game_overlay_active = true
-
 	get_tree().paused = true
-	_set_controller_ui_overlay(true)
 
 
 func _resume_game_from_overlay() -> void:
-	_set_controller_ui_overlay(false)
 	get_tree().paused = _tree_was_paused_before_overlay
 	_game_overlay_active = false
+	_in_game_menu_open = false
+	if _in_game_menu_button != null and is_instance_valid(_in_game_menu_button):
+		_in_game_menu_button.visible = GameSessionData.is_started
 
 
-func _on_controller_home_requested() -> void:
-	if not GameSessionData.is_started or _confirmation_dialog_open:
+func _toggle_in_game_menu() -> void:
+	if not GameSessionData.is_started or _confirmation_dialog_open or _settings_return_to_game:
 		return
 
-	_show_exit_confirmation()
+	if _in_game_menu_open:
+		_clear_main_menu()
+		_resume_game_from_overlay()
+	else:
+		_pause_game_for_overlay()
+		_show_in_game_menu()
 
 
-func _on_controller_settings_requested() -> void:
-	if not GameSessionData.is_started or _settings_return_to_game:
+func _show_in_game_menu() -> void:
+	if not GameSessionData.is_started:
 		return
 
-	_open_settings_from_game()
+	_pause_game_for_overlay()
+	_in_game_menu_open = true
+	if _in_game_menu_button != null and is_instance_valid(_in_game_menu_button):
+		_in_game_menu_button.visible = true
 
+	_clear_main_menu()
+	_main_menu_layer = Control.new()
+	_main_menu_layer.name = "InGamePauseMenu"
+	_main_menu_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_main_menu_layer)
 
-func _on_controller_ui_confirm_pressed() -> void:
-	if _confirmation_dialog_open:
-		_confirm_return_to_main_menu()
+	var shade := ColorRect.new()
+	shade.color = Color(0.018, 0.012, 0.010, 0.60)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	_main_menu_layer.add_child(shade)
 
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.add_theme_constant_override("margin_left", 24)
+	center.add_theme_constant_override("margin_right", 24)
+	center.add_theme_constant_override("margin_top", 20)
+	center.add_theme_constant_override("margin_bottom", 20)
+	_main_menu_layer.add_child(center)
 
-func _on_controller_ui_cancel_pressed() -> void:
-	if _confirmation_dialog_open:
-		_cancel_return_to_game()
-	elif _settings_return_to_game:
-		_close_settings_screen()
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(450, 285)
+	panel.add_theme_stylebox_override(
+		"panel",
+		_panel_style(Color(0.075, 0.060, 0.052, 0.98), Color("#b58c63"), 16)
+	)
+	center.add_child(panel)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 30)
+	margin.add_theme_constant_override("margin_right", 30)
+	margin.add_theme_constant_override("margin_top", 26)
+	margin.add_theme_constant_override("margin_bottom", 24)
+	panel.add_child(margin)
+
+	var content := VBoxContainer.new()
+	content.alignment = BoxContainer.ALIGNMENT_CENTER
+	content.add_theme_constant_override("separation", 13)
+	margin.add_child(content)
+
+	var title := _make_label("Menu gry", 29, COLOR_PANEL)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(title)
+
+	var subtitle := _make_label("Gra jest wstrzymana.", 13, Color("#dbcab3"))
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(subtitle)
+
+	var settings_button := _make_main_menu_button("⚙    Ustawienia", true)
+	settings_button.custom_minimum_size = Vector2(340, 52)
+	settings_button.pressed.connect(_open_settings_from_game)
+	content.add_child(settings_button)
+
+	var exit_button := _make_main_menu_button("↩    Wyjście do menu", false)
+	exit_button.custom_minimum_size = Vector2(340, 52)
+	exit_button.pressed.connect(_show_exit_confirmation)
+	content.add_child(exit_button)
+
+	var hint := _make_label("Kliknij ponownie ☰, aby wrócić do gry.", 11, Color("#bda68f"))
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(hint)
+
+	settings_button.grab_focus.call_deferred()
 
 
 func _show_exit_confirmation() -> void:
@@ -317,6 +413,9 @@ func _show_exit_confirmation() -> void:
 
 	_pause_game_for_overlay()
 	_confirmation_dialog_open = true
+	_in_game_menu_open = false
+	if _in_game_menu_button != null and is_instance_valid(_in_game_menu_button):
+		_in_game_menu_button.visible = false
 	_clear_main_menu()
 
 	_main_menu_layer = Control.new()
@@ -371,7 +470,7 @@ func _show_exit_confirmation() -> void:
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(message)
 
-	var hint := _make_label("A  —  TAK, WRÓĆ DO MENU       B  —  NIE, KONTYNUUJ", 12, Color("#e3bd8f"))
+	var hint := _make_label("Ta czynność zakończy bieżącą rozgrywkę.", 12, Color("#e3bd8f"))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	content.add_child(hint)
 
@@ -380,13 +479,13 @@ func _show_exit_confirmation() -> void:
 	buttons.add_theme_constant_override("separation", 12)
 	content.add_child(buttons)
 
-	var confirm_button := _make_main_menu_button("A   Tak, wróć do menu", true)
+	var confirm_button := _make_main_menu_button("Tak, wróć do menu", true)
 	confirm_button.custom_minimum_size = Vector2(220, 48)
 	confirm_button.add_theme_font_size_override("font_size", 14)
 	confirm_button.pressed.connect(_confirm_return_to_main_menu)
 	buttons.add_child(confirm_button)
 
-	var cancel_button := _make_main_menu_button("B   Kontynuuj grę", false)
+	var cancel_button := _make_main_menu_button("Nie, wróć", false)
 	cancel_button.custom_minimum_size = Vector2(190, 48)
 	cancel_button.add_theme_font_size_override("font_size", 14)
 	cancel_button.pressed.connect(_cancel_return_to_game)
@@ -405,10 +504,12 @@ func _confirm_return_to_main_menu() -> void:
 
 	GameSessionData.reset()
 	AudioManager.stop_music()
-	_set_controller_ui_overlay(false)
 	get_tree().paused = false
 	_game_overlay_active = false
+	_in_game_menu_open = false
 	_settings_return_to_game = false
+	if _in_game_menu_button != null and is_instance_valid(_in_game_menu_button):
+		_in_game_menu_button.visible = false
 
 	# Reloading the game scene resets the scorekeeper and physics to a clean menu state.
 	get_tree().reload_current_scene()
@@ -420,7 +521,7 @@ func _cancel_return_to_game() -> void:
 
 	_confirmation_dialog_open = false
 	_clear_main_menu()
-	_resume_game_from_overlay()
+	_show_in_game_menu()
 
 
 func _open_settings_from_menu() -> void:
@@ -433,6 +534,9 @@ func _open_settings_from_game() -> void:
 		return
 
 	_settings_return_to_game = true
+	_in_game_menu_open = false
+	if _in_game_menu_button != null and is_instance_valid(_in_game_menu_button):
+		_in_game_menu_button.visible = false
 	_pause_game_for_overlay()
 	_show_settings_screen()
 
@@ -441,7 +545,7 @@ func _close_settings_screen() -> void:
 	_clear_main_menu()
 	if _settings_return_to_game:
 		_settings_return_to_game = false
-		_resume_game_from_overlay()
+		_show_in_game_menu()
 	else:
 		_show_main_menu()
 
@@ -623,7 +727,7 @@ func _show_settings_screen() -> void:
 	footer_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(footer_spacer)
 
-	var back_label := "←    Wróć do gry" if _settings_return_to_game else "←    Wróć do menu"
+	var back_label := "←    Wróć do menu pauzy" if _settings_return_to_game else "←    Wróć do menu"
 	var back_button := _make_main_menu_button(back_label, true)
 	back_button.custom_minimum_size = Vector2(240, 48)
 	back_button.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -1378,10 +1482,12 @@ func _start_game() -> void:
 	# Return the camera to the normal player-following gameplay view.
 	_set_menu_camera(false)
 
-	# The bowling camera and hall are already running behind this overlay.
-	# Starting the session wakes the GameManager and connects the first phone.
-	visible = false
+	# Keep this UI node alive over gameplay so the small menu button remains clickable.
+	_setup_background.visible = false
+	_setup_center.visible = false
+	visible = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_create_in_game_menu_button()
 	print("Setup complete. Starting game with ", _player_count, " player(s).")
 
 
