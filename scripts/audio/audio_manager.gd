@@ -16,6 +16,7 @@ var _spare_stream: AudioStreamWAV
 var _miss_stream: AudioStreamWAV
 
 var _last_ball_impact_ms: int = 0
+var _last_lane_contact_ms: int = 0
 var _last_pin_clack_ms: int = 0
 
 
@@ -67,6 +68,16 @@ func stop_music() -> void:
 
 func play_ball_release(position: Vector3) -> void:
 	_play_3d(_ball_release_stream, position, -7.0, _rng.randf_range(0.96, 1.04), &"Physics")
+
+
+func play_ball_lane_contact(position: Vector3, speed_mps: float) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _last_lane_contact_ms < 180:
+		return
+	_last_lane_contact_ms = now
+
+	var pitch := clampf(0.92 + speed_mps * 0.012, 0.92, 1.12)
+	_play_3d(_ball_release_stream, position, -12.0, pitch, &"Physics")
 
 
 func create_rolling_player(parent: Node3D) -> AudioStreamPlayer3D:
@@ -235,7 +246,7 @@ func _build_music_stream() -> AudioStreamWAV:
 				chord_value += sin(phase) + 0.18 * sin(phase * 2.0 + 0.2)
 			chord_value *= chord_envelope * 0.055
 
-		var bass_frequency: float = bass_frequencies[bar_index][beat_index]
+		var bass_frequency: float = float(bass_frequencies[bar_index][beat_index])
 		var bass_envelope := (1.0 - exp(-beat_time * 48.0)) * exp(-beat_time * 4.4)
 		var bass_phase := TAU * bass_frequency * time
 		var bass_value := (
