@@ -39,6 +39,9 @@ var _confirmation_dialog_open: bool = false
 var _settings_return_to_game: bool = false
 var _game_overlay_active: bool = false
 var _tree_was_paused_before_overlay: bool = false
+var _phone_cards_grid: GridContainer
+var _ip_edit_overlay: Control
+var _connection_notice: PanelContainer
 
 
 func _ready() -> void:
@@ -53,6 +56,13 @@ func _ready() -> void:
 
 	_game_camera = get_node_or_null("../../MainCamera") as Camera3D
 	_bowling_controller = get_node_or_null("../../BowlingController")
+	if _bowling_controller != null:
+		if not _bowling_controller.controller_connected.is_connected(_on_controller_connected):
+			_bowling_controller.controller_connected.connect(_on_controller_connected)
+		if not _bowling_controller.controller_disconnected.is_connected(_on_controller_disconnected):
+			_bowling_controller.controller_disconnected.connect(_on_controller_disconnected)
+		if not _bowling_controller.connection_state_changed.is_connected(_on_controller_connection_state_changed):
+			_bowling_controller.connection_state_changed.connect(_on_controller_connection_state_changed)
 	_build_shell()
 
 	if not GameSessionData.session_started.is_connected(_on_game_session_started):
@@ -612,19 +622,33 @@ func _show_settings_screen() -> void:
 
 	var title := _make_label("Ustawienia", 31, COLOR_PANEL)
 	heading_column.add_child(title)
-	var subtitle := _make_label("Dopasuj obraz, dźwięk i sterowanie telefonu.", 14, Color("#dbcab3"))
+	var subtitle := _make_label("Dopasuj obraz, dźwięk, sterowanie i połączenia telefonów.", 14, Color("#dbcab3"))
 	heading_column.add_child(subtitle)
 
+	var tabs := TabContainer.new()
+	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	layout.add_child(tabs)
+
+	var general_page := Control.new()
+	general_page.name = "Ogólne"
+	tabs.add_child(general_page)
+
 	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	layout.add_child(scroll)
+	general_page.add_child(scroll)
 
 	var sections := VBoxContainer.new()
 	sections.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sections.add_theme_constant_override("separation", 12)
 	scroll.add_child(sections)
+
+	var phones_page := Control.new()
+	phones_page.name = "Telefony"
+	tabs.add_child(phones_page)
+	_build_phone_settings_page(phones_page)
 
 	var graphics_section := _make_settings_section(
 		sections,
@@ -741,6 +765,334 @@ func _show_settings_screen() -> void:
 	back_button.add_theme_font_size_override("font_size", 15)
 	back_button.pressed.connect(_close_settings_screen)
 	footer.add_child(back_button)
+
+
+func _build_phone_settings_page(parent: Control) -> void:
+	var page_layout := VBoxContainer.new()
+	page_layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page_layout.add_theme_constant_override("separation", 10)
+	parent.add_child(page_layout)
+
+	var intro := _make_label(
+		"Połączenia z telefonami",
+		18,
+		Color("#e3bd8f")
+	)
+	page_layout.add_child(intro)
+
+	var description := _make_label(
+		"Stan kontrolera aktualnego gracza, adresy IP oraz ponowne łączenie. W każdej chwili widoczne są cztery sloty.",
+		12,
+		Color("#c4ad96")
+	)
+	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	page_layout.add_child(description)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	page_layout.add_child(scroll)
+
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(content)
+
+	_phone_cards_grid = GridContainer.new()
+	_phone_cards_grid.columns = 2
+	_phone_cards_grid.add_theme_constant_override("h_separation", 12)
+	_phone_cards_grid.add_theme_constant_override("v_separation", 12)
+	_phone_cards_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_child(_phone_cards_grid)
+
+	var note := _make_label(
+		"W danej chwili gra komunikuje się z telefonem gracza, który wykonuje aktualną turę. Pozostałe telefony zostaną sprawdzone, gdy nadejdzie ich kolej.",
+		11,
+		Color("#c4ad96")
+	)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(note)
+
+	_refresh_phone_cards()
+
+
+func _refresh_phone_cards() -> void:
+	if _phone_cards_grid == null or not is_instance_valid(_phone_cards_grid):
+		return
+
+	for child in _phone_cards_grid.get_children():
+		child.queue_free()
+
+	for slot_index in range(GameSessionData.MAX_PLAYERS):
+		var player: PlayerData = null
+		if slot_index < GameSessionData.players.size():
+			player = GameSessionData.players[slot_index]
+
+		var card := PanelContainer.new()
+		card.custom_minimum_size = Vector2(330, 174)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override(
+			"panel",
+			_panel_style(Color(0.105, 0.083, 0.070, 0.98), Color("#705746"), 10)
+		)
+		_phone_cards_grid.add_child(card)
+
+		var margin := MarginContainer.new()
+		margin.add_theme_constant_override("margin_left", 14)
+		margin.add_theme_constant_override("margin_right", 14)
+		margin.add_theme_constant_override("margin_top", 12)
+		margin.add_theme_constant_override("margin_bottom", 12)
+		card.add_child(margin)
+
+		var content := VBoxContainer.new()
+		content.add_theme_constant_override("separation", 7)
+		margin.add_child(content)
+
+		var header := HBoxContainer.new()
+		header.add_theme_constant_override("separation", 8)
+		content.add_child(header)
+
+		var slot_title := _make_label("GRACZ %d" % (slot_index + 1), 12, Color("#c4ad96"))
+		slot_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		header.add_child(slot_title)
+
+		var status_text := "Brak gracza"
+		var status_color := Color("#a99a8c")
+		if player != null:
+			if not GameSessionData.is_started:
+				status_text = "Skonfigurowany"
+				status_color = Color("#d0b48d")
+			elif slot_index != GameSessionData.current_player_index:
+				status_text = "Oczekuje na turę"
+				status_color = Color("#bda68f")
+			else:
+				var state := StringName(_bowling_controller.get("connection_state")) if _bowling_controller != null else &"disconnected"
+				match state:
+					&"connected":
+						status_text = "Połączony"
+						status_color = Color("#8fc49a")
+					&"connecting":
+						status_text = "Łączenie..."
+						status_color = Color("#e0bd7d")
+					_:
+						status_text = "Rozłączony"
+						status_color = Color("#e08c82")
+
+		var status := _make_label(status_text, 11, status_color)
+		status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		header.add_child(status)
+
+		if player == null:
+			var empty_title := _make_label("Wolny slot", 19, Color("#9b897b"))
+			content.add_child(empty_title)
+			var empty_hint := _make_label("Nie dodano gracza ani telefonu.", 11, Color("#8f7b6c"))
+			empty_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			content.add_child(empty_hint)
+			var empty_spacer := Control.new()
+			empty_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			content.add_child(empty_spacer)
+			continue
+
+		var player_name := _make_label(player.display_name, 20, COLOR_PANEL)
+		player_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		content.add_child(player_name)
+
+		var ip_label := _make_label("IP: %s" % player.controller_ip, 12, Color("#c4ad96"))
+		content.add_child(ip_label)
+
+		var active_hint := _make_label(
+			"AKTUALNA TURA" if slot_index == GameSessionData.current_player_index and GameSessionData.is_started else " ",
+			10,
+			Color("#e3bd8f")
+		)
+		content.add_child(active_hint)
+
+		var actions := HBoxContainer.new()
+		actions.add_theme_constant_override("separation", 8)
+		content.add_child(actions)
+
+		var edit_button := _make_main_menu_button("Zmień IP", false)
+		edit_button.custom_minimum_size = Vector2(130, 38)
+		edit_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		edit_button.add_theme_font_size_override("font_size", 12)
+		edit_button.pressed.connect(_open_player_ip_editor.bind(slot_index))
+		actions.add_child(edit_button)
+
+		var is_active_player := GameSessionData.is_started and slot_index == GameSessionData.current_player_index
+		var retry_button := _make_main_menu_button(
+			"Połącz ponownie" if is_active_player else "Połącz w turze",
+			is_active_player
+		)
+		retry_button.custom_minimum_size = Vector2(150, 38)
+		retry_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		retry_button.add_theme_font_size_override("font_size", 12)
+		retry_button.disabled = not is_active_player
+		if is_active_player:
+			retry_button.pressed.connect(_reconnect_player.bind(slot_index))
+		actions.add_child(retry_button)
+
+
+func _reconnect_player(player_index: int) -> void:
+	if not GameSessionData.is_started or player_index != GameSessionData.current_player_index:
+		return
+	if player_index < 0 or player_index >= GameSessionData.players.size():
+		return
+	var player: PlayerData = GameSessionData.players[player_index]
+	if _bowling_controller != null:
+		_bowling_controller.connect_to_player(player.controller_ip)
+	_refresh_phone_cards()
+
+
+func _open_player_ip_editor(player_index: int) -> void:
+	if player_index < 0 or player_index >= GameSessionData.players.size():
+		return
+	_close_player_ip_editor()
+
+	var player: PlayerData = GameSessionData.players[player_index]
+	_ip_edit_overlay = Control.new()
+	_ip_edit_overlay.name = "PlayerIpEditor"
+	_ip_edit_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ip_edit_overlay.z_index = 200
+	add_child(_ip_edit_overlay)
+
+	var shade := ColorRect.new()
+	shade.color = Color(0.018, 0.012, 0.010, 0.76)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	_ip_edit_overlay.add_child(shade)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ip_edit_overlay.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(470, 250)
+	panel.add_theme_stylebox_override(
+		"panel",
+		_panel_style(Color(0.075, 0.060, 0.052, 0.99), Color("#b58c63"), 14)
+	)
+	center.add_child(panel)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 24)
+	margin.add_theme_constant_override("margin_right", 24)
+	margin.add_theme_constant_override("margin_top", 20)
+	margin.add_theme_constant_override("margin_bottom", 20)
+	panel.add_child(margin)
+
+	var content := VBoxContainer.new()
+	content.alignment = BoxContainer.ALIGNMENT_CENTER
+	content.add_theme_constant_override("separation", 10)
+	margin.add_child(content)
+
+	var title := _make_label("Adres IP: %s" % player.display_name, 20, COLOR_PANEL)
+	content.add_child(title)
+	var hint := _make_label("Wpisz nowy adres telefonu w tej samej sieci Wi-Fi.", 12, Color("#c4ad96"))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(hint)
+
+	var ip_field := LineEdit.new()
+	ip_field.text = player.controller_ip
+	ip_field.placeholder_text = "np. 192.168.1.105"
+	ip_field.custom_minimum_size.y = 42
+	ip_field.add_theme_font_size_override("font_size", 16)
+	content.add_child(ip_field)
+
+	var error_label := _make_label("", 11, Color("#e08c82"))
+	error_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(error_label)
+
+	var actions := HBoxContainer.new()
+	actions.alignment = BoxContainer.ALIGNMENT_END
+	actions.add_theme_constant_override("separation", 8)
+	content.add_child(actions)
+
+	var cancel_button := _make_main_menu_button("Anuluj", false)
+	cancel_button.custom_minimum_size = Vector2(120, 42)
+	cancel_button.pressed.connect(_close_player_ip_editor)
+	actions.add_child(cancel_button)
+
+	var save_button := _make_main_menu_button("Zapisz i połącz", true)
+	save_button.custom_minimum_size = Vector2(170, 42)
+	actions.add_child(save_button)
+
+	save_button.pressed.connect(func() -> void:
+		var new_ip := ip_field.text.strip_edges()
+		if not GameSessionData.is_valid_ipv4(new_ip):
+			error_label.text = "Nieprawidłowy adres IPv4."
+			return
+		for other_index in range(GameSessionData.players.size()):
+			if other_index != player_index and GameSessionData.players[other_index].controller_ip == new_ip:
+				error_label.text = "Ten adres IP jest już przypisany innemu graczowi."
+				return
+		player.controller_ip = new_ip
+		_close_player_ip_editor()
+		if GameSessionData.is_started and player_index == GameSessionData.current_player_index and _bowling_controller != null:
+			_bowling_controller.connect_to_player(new_ip)
+		_refresh_phone_cards()
+	)
+	ip_field.grab_focus.call_deferred()
+	ip_field.caret_column = ip_field.text.length()
+
+
+func _close_player_ip_editor() -> void:
+	if _ip_edit_overlay != null and is_instance_valid(_ip_edit_overlay):
+		_ip_edit_overlay.queue_free()
+	_ip_edit_overlay = null
+
+
+func _on_controller_connected() -> void:
+	if _connection_notice != null and is_instance_valid(_connection_notice):
+		_connection_notice.queue_free()
+	_connection_notice = null
+	_refresh_phone_cards()
+
+
+func _on_controller_disconnected() -> void:
+	_refresh_phone_cards()
+	if GameSessionData.is_started:
+		_show_connection_notice()
+
+
+func _on_controller_connection_state_changed(_state: StringName) -> void:
+	_refresh_phone_cards()
+
+
+func _show_connection_notice() -> void:
+	if _connection_notice != null and is_instance_valid(_connection_notice):
+		_connection_notice.queue_free()
+
+	_connection_notice = PanelContainer.new()
+	_connection_notice.name = "PhoneConnectionNotice"
+	_connection_notice.anchor_left = 0.5
+	_connection_notice.anchor_right = 0.5
+	_connection_notice.offset_left = -260
+	_connection_notice.offset_right = 260
+	_connection_notice.offset_top = 18
+	_connection_notice.offset_bottom = 82
+	_connection_notice.z_index = 900
+	_connection_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_connection_notice.add_theme_stylebox_override(
+		"panel",
+		_panel_style(Color(0.20, 0.075, 0.055, 0.96), Color("#c77d62"), 10)
+	)
+	add_child(_connection_notice)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_top", 8)
+	margin.add_theme_constant_override("margin_bottom", 8)
+	_connection_notice.add_child(margin)
+
+	var message := _make_label(
+		"Telefon gracza %s nie odpowiada. Bieżący rzut dokończy się normalnie; przed kolejnym połącz telefon ponownie w Ustawieniach → Telefony." % GameSessionData.get_current_player().display_name,
+		12,
+		Color("#f5dfc4")
+	)
+	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	margin.add_child(message)
 
 
 func _make_settings_section(parent: VBoxContainer, title_text: String, description_text: String) -> VBoxContainer:
