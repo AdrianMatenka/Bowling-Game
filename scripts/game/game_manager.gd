@@ -101,6 +101,7 @@ func _initialize_game_session() -> void:
 	_scorecard_panel.visible = true
 	_update_scorecard()
 	_update_bottom_hud()
+	AudioManager.start_music()
 	set_physics_process(true)
 
 	var first_player: PlayerData = GameSessionData.get_current_player()
@@ -198,6 +199,8 @@ func resolve_throw() -> void:
 	var current_player: PlayerData = GameSessionData.get_current_player()
 
 	player_scores[player_index].record_roll(knocked_down)
+	if knocked_down == 0:
+		AudioManager.play_miss()
 	_show_roll_celebration_if_needed(knocked_down, standing_pins, player_index)
 	_update_scorecard()
 
@@ -411,6 +414,10 @@ func _show_roll_celebration_if_needed(
 			celebration_text = "STRIKE"
 
 	if not celebration_text.is_empty():
+		if celebration_text == "STRIKE":
+			AudioManager.play_strike()
+		else:
+			AudioManager.play_spare()
 		_show_roll_celebration(celebration_text)
 
 
