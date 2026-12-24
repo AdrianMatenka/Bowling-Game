@@ -52,6 +52,8 @@ func create_formation():
             var z_position = -row * pin_spacing
 
             pin.position = Vector3(x_position, 0.21, z_position)
+            pin.set_meta("formation_row", row)
+            pin.set_meta("formation_column", column)
             # Keep the pin formation stable behind the setup menu.
             pin.freeze = not GameSessionData.is_started
             pin.sleeping = not GameSessionData.is_started
