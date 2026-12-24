@@ -209,7 +209,8 @@ func _show_main_menu() -> void:
 	_main_menu_layer.add_child(buttons_area)
 
 	var buttons := VBoxContainer.new()
-	buttons.custom_minimum_size = Vector2(365, 0)
+	var menu_width := clampf(get_viewport_rect().size.x * 0.34, 365.0, 620.0)
+	buttons.custom_minimum_size = Vector2(menu_width, 0)
 	buttons.add_theme_constant_override("separation", 9)
 	buttons_area.add_child(buttons)
 
@@ -236,10 +237,14 @@ func _show_main_menu() -> void:
 	buttons.add_child(info_button)
 
 	var quit_button := _make_main_menu_button("⏻    Wyjście", false)
-	quit_button.pressed.connect(func() -> void: get_tree().quit())
+	quit_button.pressed.connect(_quit_game)
 	buttons.add_child(quit_button)
 
 	start_button.grab_focus.call_deferred()
+
+
+func _quit_game() -> void:
+	get_tree().quit()
 
 
 func _open_player_setup() -> void:
