@@ -21,6 +21,8 @@ AudioManager="*res://scripts/audio/audio_manager.gd"
 
 [display]
 
+window/size/mode=3
+window/size/borderless=true
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
