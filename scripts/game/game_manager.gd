@@ -504,7 +504,7 @@ func _update_bottom_hud() -> void:
 	if _speed_panel == null or _pin_map_panel == null:
 		return
 
-	var ball_is_rolling := (
+	var ball_is_rolling: bool = (
 		_session_initialized
 		and game_state == GameState.ROLLING
 		and ball.has_launched
@@ -513,7 +513,7 @@ func _update_bottom_hud() -> void:
 	_pin_map_panel.visible = _session_initialized
 
 	if ball_is_rolling:
-		var speed_kmh := ball.linear_velocity.length() * 3.6
+		var speed_kmh: float = ball.linear_velocity.length() * 3.6
 		_speed_label.text = "%.1f km/h" % speed_kmh
 
 	if not _session_initialized:
@@ -530,7 +530,7 @@ func _update_bottom_hud() -> void:
 		if slot_index < 0:
 			continue
 
-		var uprightness := pin.global_transform.basis.y.normalized().dot(Vector3.UP)
+		var uprightness: float = pin.global_transform.basis.y.normalized().dot(Vector3.UP)
 		standing_by_slot[slot_index] = uprightness >= pin_formation.standing_threshold
 
 	for slot_index in range(10):
