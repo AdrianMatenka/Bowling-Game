@@ -22,7 +22,7 @@ const NEUTRAL_GYRO_YAW = 0.6862
 @export var swing_threshold: float = 50.0
 
 # Wartość, przy której zamach osiąga maksymalną siłę.
-@export var maximum_swing_value: float = 230.0
+@export var maximum_swing_value: float = 125.0
 
 # Minimalna siła dopuszczająca wykonanie rzutu.
 @export_range(0.0, 1.0) var minimum_throw_strength: float = 0.30

@@ -50,7 +50,8 @@ public:
 private:
     static constexpr uint32_t CLIENT_ID = 0x12345678;
     static constexpr uint32_t DATA_REQUEST_TYPE = 0x100002;
-    static constexpr int SMA_WINDOW_SIZE = 20;
+    static constexpr int ACCEL_SMA_WINDOW_SIZE = 20;
+    static constexpr int GYRO_SMA_WINDOW_SIZE = 5;
     static constexpr int REQUEST_INTERVAL = 15;
     static constexpr int CONNECTION_TIMEOUT_MS = 2500;
     static constexpr int MIN_DATA_PACKET_SIZE = 100;
@@ -73,7 +74,7 @@ private:
     void send_data_request();
     void process_packet(const uint8_t* packet, int size);
 
-    float apply_sma(std::deque<float>& buffer, float value);
+    float apply_sma(std::deque<float>& buffer, float value, int window_size);
 
     static uint32_t calculate_crc32(const uint8_t* data, int size);
     static uint16_t read_u16(const uint8_t* data);
