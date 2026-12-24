@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://ebxscwwr8ixw"]
 
 [ext_resource type="PackedScene" uid="uid://l15i1c2eb7qr" path="res://assets/models/bowling_pin.glb" id="1_obtgy"]
+[ext_resource type="Script" path="res://scripts/bowling/bowling_pin_audio.gd" id="2_pin_audio"]
 
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_pin"]
 friction = 0.35
@@ -22,6 +23,9 @@ height = 0.12
 radius = 0.039
 
 [node name="BowlingPin" type="RigidBody3D" unique_id=1767468245]
+contact_monitor = true
+max_contacts_reported = 8
+script = ExtResource("2_pin_audio")
 mass = 1.53
 physics_material_override = SubResource("PhysicsMaterial_pin")
 continuous_cd = true
