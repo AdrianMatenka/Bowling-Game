@@ -22,7 +22,10 @@ const NEUTRAL_GYRO_YAW = 0.6862
 @export var swing_threshold: float = 50.0
 
 # Wartość, przy której zamach osiąga maksymalną siłę.
-@export var maximum_swing_value: float = 125.0
+@export var maximum_swing_value: float = 400.0
+
+# Non-linear response keeps light swings controllable and reserves full power for strong swings.
+@export_range(1.0, 3.0, 0.1) var swing_response_power: float = 1.8
 
 # Minimalna siła dopuszczająca wykonanie rzutu.
 @export_range(0.0, 1.0) var minimum_throw_strength: float = 0.30
@@ -359,16 +362,20 @@ func process_swing():
 				maximum_swing_value - swing_threshold,
 				0.001
 			)
-			var strength = clampf(
+			var normalized_swing := clampf(
 				(swing_peak - swing_threshold) / strength_range,
-				minimum_throw_strength,
+				0.0,
 				1.0
 			)
+			var curved_swing := pow(normalized_swing, swing_response_power)
+			var strength := lerpf(minimum_throw_strength, 1.0, curved_swing)
 
 			print("THROW RELEASED")
 			print("Swing peak: ", swing_peak)
 			print("Swing peak axes (pitch, roll, yaw): ", swing_peak_axes)
-			print("Swing strength: ", strength)
+			print("Swing normalized: ", snappedf(normalized_swing, 0.001))
+			print("Swing response: ", snappedf(curved_swing, 0.001))
+			print("Swing strength: ", snappedf(strength, 0.001))
 			print("Hook amount: ", prepared_hook_amount)
 			throw_requested.emit(strength, prepared_hook_amount)
 		else:

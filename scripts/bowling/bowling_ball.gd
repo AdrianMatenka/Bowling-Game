@@ -2,12 +2,11 @@ extends RigidBody3D
 
 signal manual_reset_requested
 
-const DEFAULT_BALL_COLLISION_RADIUS: float = 0.108
-
 @export_group("Movement")
 @export var steering_force: float = 18.0
 @export var launch_impulse: float = 68.0
 @export var hook_lateral_acceleration: float = 0.6
+@export_range(0.0, 100.0, 1.0) var initial_rolling_spin: float = 45.0
 
 var spawn_position: Vector3
 var has_launched: bool = false
@@ -117,33 +116,19 @@ func launch(strength: float = 1.0, hook: float = 0.0) -> void:
     # Give the ball a realistic initial forward roll instead of making it
     # slide from a standstill and lose excessive speed while friction spins it up.
     var rolling_axis := Vector3(cos(aim_angle_radians), 0.0, sin(aim_angle_radians))
-    var initial_linear_speed := final_impulse / maxf(mass, 0.001)
-    var target_rolling_speed := initial_linear_speed / _get_ball_collision_radius()
-    angular_velocity = rolling_axis.normalized() * target_rolling_speed
+    angular_velocity = rolling_axis.normalized() * initial_rolling_spin * normalized_strength
 
     _rolling_audio_player = AudioManager.create_rolling_player(self)
 
     print(
         "Ball launched! Impulse: ",
         final_impulse,
-        " | Expected speed: ",
-        snappedf(initial_linear_speed * 3.6, 0.1),
-        " km/h | Rolling spin: ",
-        snappedf(target_rolling_speed, 0.1),
-        " rad/s | Hook: ",
+        " | Hook: ",
         hook_amount,
         " | Aim angle: ",
         rad_to_deg(aim_angle_radians),
         " degrees"
     )
-
-
-func _get_ball_collision_radius() -> float:
-    var collision_shape := get_node_or_null("CollisionShape3D") as CollisionShape3D
-    if collision_shape != null and collision_shape.shape is SphereShape3D:
-        var sphere_shape := collision_shape.shape as SphereShape3D
-        return sphere_shape.radius
-    return DEFAULT_BALL_COLLISION_RADIUS
 
 
 func reset_ball() -> void:
