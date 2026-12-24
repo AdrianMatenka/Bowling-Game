@@ -282,7 +282,8 @@ func _create_in_game_menu_button() -> void:
 	_in_game_menu_button.text = "☰"
 	_in_game_menu_button.custom_minimum_size = Vector2(44, 44)
 	_in_game_menu_button.position = Vector2(18, 18)
-	_in_game_menu_button.z_index = 100
+	_in_game_menu_button.z_index = 1000
+	_in_game_menu_button.mouse_filter = Control.MOUSE_FILTER_STOP
 	_in_game_menu_button.focus_mode = Control.FOCUS_NONE
 	_in_game_menu_button.add_theme_font_size_override("font_size", 25)
 	_in_game_menu_button.add_theme_color_override("font_color", COLOR_PANEL)
@@ -400,6 +401,12 @@ func _show_in_game_menu() -> void:
 	var hint := _make_label("Kliknij ponownie ☰, aby wrócić do gry.", 11, Color("#bda68f"))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	content.add_child(hint)
+
+	# Keep the hamburger above the full-screen dimmer so it remains clickable
+	# and can close the pause menu to resume gameplay.
+	if _in_game_menu_button != null and is_instance_valid(_in_game_menu_button):
+		_in_game_menu_button.visible = true
+		_in_game_menu_button.move_to_front()
 
 	settings_button.grab_focus.call_deferred()
 
