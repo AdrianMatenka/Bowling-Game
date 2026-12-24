@@ -47,6 +47,7 @@ var _speed_panel: PanelContainer
 var _speed_label: Label
 var _pin_map_panel: PanelContainer
 var _pin_dot_styles: Dictionary = {}
+var _celebration_layer: CanvasLayer
 
 
 func _ready() -> void:
@@ -196,6 +197,7 @@ func resolve_throw() -> void:
 	var current_player: PlayerData = GameSessionData.get_current_player()
 
 	player_scores[player_index].record_roll(knocked_down)
+	_show_roll_celebration_if_needed(knocked_down, standing_pins, player_index)
 	_update_scorecard()
 
 	print("----------------------------")
@@ -379,6 +381,117 @@ func reset_aim_direction() -> void:
 	prepared_aim_angle_degrees = 0.0
 	ball.aim_angle_radians = 0.0
 	aim_indicator.set_aim_angle(0.0)
+
+
+func _show_roll_celebration_if_needed(
+	knocked_down: int,
+	standing_pins: int,
+	player_index: int
+) -> void:
+	var celebration_text := ""
+
+	if frame_number < 10:
+		if throw_number == 1 and knocked_down == 10:
+			celebration_text = "STRIKE"
+		elif throw_number == 2 and standing_pins == 0:
+			celebration_text = "SPARE"
+	else:
+		if throw_number == 1 and knocked_down == 10:
+			celebration_text = "STRIKE"
+		elif throw_number == 2:
+			if tenth_first_rolls[player_index] == 10 and knocked_down == 10:
+				celebration_text = "STRIKE"
+			elif (
+				tenth_first_rolls[player_index] < 10
+				and tenth_first_rolls[player_index] + knocked_down == 10
+			):
+				celebration_text = "SPARE"
+		elif throw_number == 3 and knocked_down == 10:
+			celebration_text = "STRIKE"
+
+	if not celebration_text.is_empty():
+		_show_roll_celebration(celebration_text)
+
+
+func _show_roll_celebration(result_text: String) -> void:
+	if _celebration_layer != null and is_instance_valid(_celebration_layer):
+		_celebration_layer.queue_free()
+
+	_celebration_layer = CanvasLayer.new()
+	_celebration_layer.name = "RollCelebration"
+	_celebration_layer.layer = 30
+	add_child(_celebration_layer)
+
+	var is_strike := result_text == "STRIKE"
+	var text_color := Color("#fff1cc") if is_strike else Color("#eaf5ff")
+	var outline_color := Color("#b52d1e") if is_strike else Color("#1766aa")
+	var burst_color := Color("#ff9a32") if is_strike else Color("#45baff")
+	var glow_color := Color("#ff5a24") if is_strike else Color("#238df0")
+
+	var viewport_size := get_viewport().get_visible_rect().size
+	var center := viewport_size * 0.5
+
+	# Draw a compact radial burst behind the word, without covering the HUD.
+	var burst_root := Node2D.new()
+	burst_root.name = "CelebrationBurst"
+	_celebration_layer.add_child(burst_root)
+
+	for ray_index in range(18):
+		var angle := TAU * float(ray_index) / 18.0
+		var direction := Vector2(cos(angle), sin(angle))
+		var inner_radius := 176.0 if ray_index % 2 == 0 else 204.0
+		var outer_radius := 270.0 if ray_index % 2 == 0 else 238.0
+
+		var ray := Line2D.new()
+		ray.width = 3.0 if ray_index % 2 == 0 else 2.0
+		ray.default_color = burst_color
+		ray.antialiased = true
+		ray.add_point(center + direction * inner_radius)
+		ray.add_point(center + direction * outer_radius)
+		burst_root.add_child(ray)
+
+	var result_label := Label.new()
+	result_label.name = "ResultText"
+	result_label.text = result_text
+	result_label.anchor_left = 0.5
+	result_label.anchor_right = 0.5
+	result_label.anchor_top = 0.5
+	result_label.anchor_bottom = 0.5
+	result_label.offset_left = -290.0
+	result_label.offset_right = 290.0
+	result_label.offset_top = -64.0
+	result_label.offset_bottom = 64.0
+	result_label.pivot_offset = Vector2(290.0, 64.0)
+	result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	result_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	result_label.add_theme_font_size_override("font_size", 78)
+	result_label.add_theme_color_override("font_color", text_color)
+	result_label.add_theme_color_override("font_outline_color", outline_color)
+	result_label.add_theme_constant_override("outline_size", 7)
+	result_label.add_theme_color_override("font_shadow_color", glow_color)
+	result_label.add_theme_constant_override("shadow_offset_x", 0)
+	result_label.add_theme_constant_override("shadow_offset_y", 0)
+	result_label.add_theme_constant_override("shadow_outline_size", 12)
+	result_label.modulate.a = 0.0
+	result_label.scale = Vector2(0.62, 0.62)
+	_celebration_layer.add_child(result_label)
+
+	var tween: Tween = create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(result_label, "modulate:a", 1.0, 0.16)
+	tween.tween_property(result_label, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(burst_root, "modulate:a", 1.0, 0.12)
+	tween.chain().tween_interval(1.0)
+	tween.set_parallel(true)
+	tween.tween_property(result_label, "modulate:a", 0.0, 0.28)
+	tween.tween_property(burst_root, "modulate:a", 0.0, 0.28)
+	tween.chain().tween_callback(_clear_roll_celebration)
+
+
+func _clear_roll_celebration() -> void:
+	if _celebration_layer != null and is_instance_valid(_celebration_layer):
+		_celebration_layer.queue_free()
+	_celebration_layer = null
 
 
 const BOTTOM_HUD_MARGIN := 14.0
