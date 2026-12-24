@@ -48,6 +48,7 @@ var _speed_label: Label
 var _pin_map_panel: PanelContainer
 var _pin_dot_styles: Dictionary = {}
 var _celebration_layer: CanvasLayer
+var _celebration_tween: Tween
 
 
 func _ready() -> void:
@@ -414,6 +415,8 @@ func _show_roll_celebration_if_needed(
 
 
 func _show_roll_celebration(result_text: String) -> void:
+	if _celebration_tween != null and _celebration_tween.is_running():
+		_celebration_tween.kill()
 	if _celebration_layer != null and is_instance_valid(_celebration_layer):
 		_celebration_layer.queue_free()
 
@@ -476,22 +479,22 @@ func _show_roll_celebration(result_text: String) -> void:
 	result_label.scale = Vector2(0.62, 0.62)
 	_celebration_layer.add_child(result_label)
 
-	var tween: Tween = create_tween()
-	tween.set_parallel(true)
-	tween.tween_property(result_label, "modulate:a", 1.0, 0.16)
-	tween.tween_property(result_label, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tween.tween_property(burst_root, "modulate:a", 1.0, 0.12)
-	tween.chain().tween_interval(1.0)
-	tween.set_parallel(true)
-	tween.tween_property(result_label, "modulate:a", 0.0, 0.28)
-	tween.tween_property(burst_root, "modulate:a", 0.0, 0.28)
-	tween.chain().tween_callback(_clear_roll_celebration)
+	_celebration_tween = create_tween()
+	_celebration_tween.set_parallel(true)
+	_celebration_tween.tween_property(result_label, "modulate:a", 1.0, 0.16)
+	_celebration_tween.tween_property(result_label, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_celebration_tween.tween_property(burst_root, "modulate:a", 1.0, 0.12)
+	_celebration_tween.chain().tween_interval(0.8)
+	_celebration_tween.chain().tween_property(result_label, "modulate:a", 0.0, 0.28)
+	_celebration_tween.parallel().tween_property(burst_root, "modulate:a", 0.0, 0.28)
+	_celebration_tween.chain().tween_callback(_clear_roll_celebration)
 
 
 func _clear_roll_celebration() -> void:
 	if _celebration_layer != null and is_instance_valid(_celebration_layer):
 		_celebration_layer.queue_free()
 	_celebration_layer = null
+	_celebration_tween = null
 
 
 const BOTTOM_HUD_MARGIN := 14.0
