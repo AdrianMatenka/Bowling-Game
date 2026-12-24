@@ -25,11 +25,15 @@ func _ready() -> void:
 	_ensure_audio_bus("Physics", 0.0)
 
 	_music_stream = _build_music_stream()
-	_ball_roll_stream = load("res://assets/audio/real/ball_roll_loop.ogg") as AudioStreamOggVorbis
-	if _ball_roll_stream != null:
-		_ball_roll_stream.loop = true
+	var roll_path := "res://assets/audio/real/ball_roll_loop.ogg"
+	if ResourceLoader.exists(roll_path):
+		_ball_roll_stream = load(roll_path) as AudioStreamOggVorbis
+		if _ball_roll_stream != null:
+			_ball_roll_stream.loop = true
 
-	_ball_pin_impact_stream = load("res://assets/audio/real/ball_pin_impact.mp3") as AudioStreamMP3
+	var impact_path := "res://assets/audio/real/ball_pin_impact.mp3"
+	if ResourceLoader.exists(impact_path):
+		_ball_pin_impact_stream = load(impact_path) as AudioStreamMP3
 	for sample_index in range(1, 7):
 		var pin_path := "res://assets/audio/real/pin_clack_%02d.mp3" % sample_index
 		if ResourceLoader.exists(pin_path):
@@ -123,6 +127,7 @@ func play_pin_clack(position: Vector3, hit_rigid_body: bool = true) -> void:
 	var pitch := _rng.randf_range(0.94, 1.08)
 	var volume := -16.0 if hit_rigid_body else -20.0
 	_play_3d(stream, position, volume, pitch, &"Physics")
+
 
 func play_strike() -> void:
 	_play_2d(_strike_stream, -5.0, 1.0)
