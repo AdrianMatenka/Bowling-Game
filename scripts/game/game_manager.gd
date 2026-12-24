@@ -329,6 +329,9 @@ func complete_current_player_game() -> void:
 
 func prepare_next_player() -> void:
 	GameSessionData.advance_turn()
+	var next_player: PlayerData = GameSessionData.get_current_player()
+	bowling_controller.connect_to_player(next_player.controller_ip)
+
 	ball.reset_ball()
 	reset_aim_direction()
 	await pin_formation.reset_formation()
@@ -338,8 +341,6 @@ func prepare_next_player() -> void:
 	game_state = GameState.READY
 	reset_throw_tracking()
 
-	var next_player: PlayerData = GameSessionData.get_current_player()
-	bowling_controller.connect_to_player(next_player.controller_ip)
 	_update_scorecard()
 	print("Next player: ", next_player.display_name, " | controller: ", next_player.controller_ip)
 

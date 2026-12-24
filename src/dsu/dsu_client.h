@@ -51,7 +51,7 @@ private:
     static constexpr uint32_t CLIENT_ID = 0x12345678;
     static constexpr uint32_t DATA_REQUEST_TYPE = 0x100002;
     static constexpr int SMA_WINDOW_SIZE = 20;
-    static constexpr int REQUEST_INTERVAL = 60;
+    static constexpr int REQUEST_INTERVAL = 15;
     static constexpr int CONNECTION_TIMEOUT_MS = 2500;
     static constexpr int MIN_DATA_PACKET_SIZE = 100;
 

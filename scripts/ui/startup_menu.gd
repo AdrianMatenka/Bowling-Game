@@ -1089,7 +1089,7 @@ func _show_connection_notice() -> void:
 	var current_player: PlayerData = GameSessionData.get_current_player()
 	var player_name := current_player.display_name if current_player != null else "aktualnego gracza"
 	var message := _make_label(
-		"Telefon gracza %s nie odpowiada. Bieżący rzut dokończy się normalnie; przed kolejnym połącz telefon ponownie w Ustawieniach → Telefony." % player_name,
+		"Telefon gracza %s nie odpowiada. Gra czeka na ponowne połączenie; jeśli kula jest już w ruchu, dokończy rzut." % player_name,
 		12,
 		Color("#f5dfc4")
 	)
