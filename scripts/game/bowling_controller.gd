@@ -11,8 +11,6 @@ signal aim_adjusted(direction: int)
 signal zoom_toggle_requested
 signal throw_preparation_started
 
-const PHONE_IP = "192.168.1.100"
-
 # Wartości odczytane w pionowej pozycji telefonu.
 # Są tymczasowe i będą później kalibrowane.
 const NEUTRAL_GYRO_PITCH = 0.0055
@@ -72,14 +70,43 @@ var prepared_hook_amount: float = 0.0
 
 func _ready():
 	print("Initializing DSU Controller...")
-
 	dsu_controller = DSUController.new()
-	socket_initialized = dsu_controller.connect_to_phone(PHONE_IP)
+
+	# The startup menu collects the player IPs first. The GameManager opens
+	# the active player's DSU connection after GameSessionData starts.
+	if GameSessionData.is_started:
+		var active_player = GameSessionData.get_current_player()
+		if active_player != null:
+			connect_to_player(active_player.controller_ip)
+
+
+func connect_to_player(ip: String) -> bool:
+	var clean_ip := ip.strip_edges()
+	if clean_ip.is_empty():
+		push_error("Cannot connect DSU controller: player IP is empty.")
+		return false
+
+	if dsu_controller == null:
+		dsu_controller = DSUController.new()
 
 	if socket_initialized:
-		print("DSU initialized. Waiting for data...")
+		dsu_controller.disconnect_from_phone()
+
+	socket_initialized = false
+	connected = false
+	latest_data.clear()
+	reset_swing_state()
+	reset_dpad_state()
+
+	print("Connecting DSU controller to: ", clean_ip)
+	socket_initialized = dsu_controller.connect_to_phone(clean_ip)
+
+	if socket_initialized:
+		print("DSU socket initialized for ", clean_ip, ". Waiting for controller data...")
 	else:
-		print("ERROR: DSU initialization failed")
+		print("ERROR: DSU initialization failed for ", clean_ip)
+
+	return socket_initialized
 
 
 func _process(delta):

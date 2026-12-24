@@ -1,5 +1,6 @@
-extends RefCounted
-class_name GameSession
+extends Node
+
+signal session_started
 
 ## Holds the configuration and turn order for one game session.
 ## It deliberately does not create UI or open controller connections.
@@ -76,11 +77,39 @@ func start() -> bool:
 		return false
 
 	for player in players:
-		if not player.has_valid_identity() or not player.has_controller_address():
+		if not player.has_valid_identity() or not _is_valid_ipv4(player.controller_ip):
 			return false
 
 	is_started = true
 	current_player_index = 0
+	session_started.emit()
+	return true
+
+
+func set_current_player(index: int) -> void:
+	if players.is_empty():
+		current_player_index = 0
+		return
+	current_player_index = posmod(index, players.size())
+
+
+func _is_valid_ipv4(address: String) -> bool:
+	var parts := address.split(".", true)
+	if parts.size() != 4:
+		return false
+
+	for part in parts:
+		if part.is_empty() or not part.is_valid_int():
+			return false
+		for character in part:
+			if not character.is_valid_int():
+				return false
+		if part.length() > 1 and part.begins_with("0"):
+			return false
+		var octet := int(part)
+		if octet < 0 or octet > 255:
+			return false
+
 	return true
 
 

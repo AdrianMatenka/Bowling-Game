@@ -10,6 +10,7 @@
 [ext_resource type="PackedScene" uid="uid://dc64l8bb08baf" path="res://assets/models/bowling_hall.glb" id="9_hall"]
 [ext_resource type="Script" uid="uid://by5op4morshvk" path="res://scripts/game/bowling_camera.gd" id="10_camera"]
 [ext_resource type="Script" path="res://scripts/game/aim_indicator.gd" id="11_aim"]
+[ext_resource type="Script" path="res://scripts/ui/startup_menu.gd" id="12_menu"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_ig7tw"]
 size = Vector3(20, 0.5, 28)
@@ -171,3 +172,15 @@ script = ExtResource("6_7mycd")
 
 [node name="BowlingController" type="Node" parent="." unique_id=410943217]
 script = ExtResource("7_272bh")
+
+[node name="StartupMenuLayer" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="StartupMenu" type="Control" parent="StartupMenuLayer"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("12_menu")
