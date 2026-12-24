@@ -155,5 +155,8 @@ func reset_ball() -> void:
 func _on_body_entered(body: Node) -> void:
     if not has_launched:
         return
+
     if body.is_in_group("bowling_pin"):
         AudioManager.play_ball_pin_impact(global_position)
+    elif body.name == "BowlingLane" or body.name == "Ground":
+        AudioManager.play_ball_lane_contact(global_position, linear_velocity.length())
