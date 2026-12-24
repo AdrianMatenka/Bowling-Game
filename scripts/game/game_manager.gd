@@ -42,6 +42,12 @@ var _session_initialized: bool = false
 var _scorecard_panel: PanelContainer
 var _scorecard_content: VBoxContainer
 
+var _bottom_hud_layer: CanvasLayer
+var _speed_panel: PanelContainer
+var _speed_label: Label
+var _pin_map_panel: PanelContainer
+var _pin_dot_styles: Dictionary = {}
+
 
 func _ready() -> void:
 	GameSessionData.session_started.connect(_on_game_session_started)
@@ -57,6 +63,7 @@ func _ready() -> void:
 	aim_indicator.set_aim_angle(ball.aim_angle_radians)
 	aim_indicator.set_aiming(false)
 	_create_scorecard_hud()
+	_create_bottom_hud()
 	_scorecard_panel.visible = false
 	set_physics_process(false)
 
@@ -91,6 +98,7 @@ func _initialize_game_session() -> void:
 	ball.aim_angle_radians = deg_to_rad(prepared_aim_angle_degrees)
 	_scorecard_panel.visible = true
 	_update_scorecard()
+	_update_bottom_hud()
 	set_physics_process(true)
 
 	var first_player: PlayerData = GameSessionData.get_current_player()
@@ -113,6 +121,8 @@ func _physics_process(delta: float) -> void:
 			pass
 		GameState.GAME_OVER:
 			pass
+
+	_update_bottom_hud()
 
 
 func check_for_launch() -> void:
@@ -369,6 +379,167 @@ func reset_aim_direction() -> void:
 	prepared_aim_angle_degrees = 0.0
 	ball.aim_angle_radians = 0.0
 	aim_indicator.set_aim_angle(0.0)
+
+
+const BOTTOM_HUD_MARGIN := 14.0
+const SPEED_PANEL_WIDTH := 112.0
+const SPEED_PANEL_HEIGHT := 28.0
+const PIN_MAP_WIDTH := 64.0
+const PIN_MAP_HEIGHT := 66.0
+
+
+func _create_bottom_hud() -> void:
+	_bottom_hud_layer = CanvasLayer.new()
+	_bottom_hud_layer.name = "BottomHUD"
+	_bottom_hud_layer.layer = 21
+	add_child(_bottom_hud_layer)
+
+	_speed_panel = PanelContainer.new()
+	_speed_panel.name = "BallSpeed"
+	_speed_panel.anchor_left = 0.0
+	_speed_panel.anchor_right = 0.0
+	_speed_panel.anchor_top = 1.0
+	_speed_panel.anchor_bottom = 1.0
+	_speed_panel.offset_left = BOTTOM_HUD_MARGIN
+	_speed_panel.offset_right = BOTTOM_HUD_MARGIN + SPEED_PANEL_WIDTH
+	_speed_panel.offset_top = -BOTTOM_HUD_MARGIN - SPEED_PANEL_HEIGHT
+	_speed_panel.offset_bottom = -BOTTOM_HUD_MARGIN
+	_speed_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_speed_panel.visible = false
+
+	var speed_style := StyleBoxFlat.new()
+	speed_style.bg_color = Color("#f2e4c9")
+	speed_style.border_color = Color("#673037")
+	speed_style.set_border_width_all(1)
+	speed_style.set_corner_radius_all(3)
+	speed_style.content_margin_left = 5
+	speed_style.content_margin_right = 5
+	speed_style.content_margin_top = 2
+	speed_style.content_margin_bottom = 2
+	_speed_panel.add_theme_stylebox_override("panel", speed_style)
+	_bottom_hud_layer.add_child(_speed_panel)
+
+	_speed_label = Label.new()
+	_speed_label.text = "0.0 km/h"
+	_speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_speed_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_speed_label.add_theme_font_size_override("font_size", 12)
+	_speed_label.add_theme_color_override("font_color", Color("#681f29"))
+	_speed_panel.add_child(_speed_label)
+
+	_pin_map_panel = PanelContainer.new()
+	_pin_map_panel.name = "PinMap"
+	_pin_map_panel.anchor_left = 1.0
+	_pin_map_panel.anchor_right = 1.0
+	_pin_map_panel.anchor_top = 1.0
+	_pin_map_panel.anchor_bottom = 1.0
+	_pin_map_panel.offset_left = -BOTTOM_HUD_MARGIN - PIN_MAP_WIDTH
+	_pin_map_panel.offset_right = -BOTTOM_HUD_MARGIN
+	_pin_map_panel.offset_top = -BOTTOM_HUD_MARGIN - PIN_MAP_HEIGHT
+	_pin_map_panel.offset_bottom = -BOTTOM_HUD_MARGIN
+	_pin_map_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pin_map_panel.visible = false
+
+	var map_style := StyleBoxFlat.new()
+	map_style.bg_color = Color("#f2e4c9")
+	map_style.border_color = Color("#673037")
+	map_style.set_border_width_all(1)
+	map_style.set_corner_radius_all(3)
+	map_style.content_margin_left = 4
+	map_style.content_margin_right = 4
+	map_style.content_margin_top = 3
+	map_style.content_margin_bottom = 3
+	_pin_map_panel.add_theme_stylebox_override("panel", map_style)
+	_bottom_hud_layer.add_child(_pin_map_panel)
+
+	var map_layout := VBoxContainer.new()
+	map_layout.add_theme_constant_override("separation", 2)
+	_pin_map_panel.add_child(map_layout)
+
+	var map_title := Label.new()
+	map_title.text = "KRĘGLE"
+	map_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	map_title.add_theme_font_size_override("font_size", 8)
+	map_title.add_theme_color_override("font_color", Color("#80695b"))
+	map_layout.add_child(map_title)
+
+	_pin_dot_styles.clear()
+	for formation_row in [3, 2, 1, 0]:
+		var dot_row := HBoxContainer.new()
+		dot_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		dot_row.add_theme_constant_override("separation", 3)
+		map_layout.add_child(dot_row)
+
+		for column in range(formation_row + 1):
+			var dot := Panel.new()
+			dot.custom_minimum_size = Vector2(7.0, 7.0)
+			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+			var dot_style := StyleBoxFlat.new()
+			dot_style.bg_color = Color("#681f29")
+			dot_style.border_color = Color("#673037")
+			dot_style.set_border_width_all(1)
+			dot_style.set_corner_radius_all(5)
+			dot.add_theme_stylebox_override("panel", dot_style)
+			dot_row.add_child(dot)
+
+			var slot_index := _pin_slot_index(formation_row, column)
+			_pin_dot_styles[slot_index] = dot_style
+
+
+func _pin_slot_index(formation_row: int, column: int) -> int:
+	match formation_row:
+		0:
+			return 0
+		1:
+			return 1 + column
+		2:
+			return 3 + column
+		3:
+			return 6 + column
+	return -1
+
+
+func _update_bottom_hud() -> void:
+	if _speed_panel == null or _pin_map_panel == null:
+		return
+
+	var ball_is_rolling := (
+		_session_initialized
+		and game_state == GameState.ROLLING
+		and ball.has_launched
+	)
+	_speed_panel.visible = ball_is_rolling
+	_pin_map_panel.visible = _session_initialized
+
+	if ball_is_rolling:
+		var speed_kmh := ball.linear_velocity.length() * 3.6
+		_speed_label.text = "%.1f km/h" % speed_kmh
+
+	if not _session_initialized:
+		return
+
+	var standing_by_slot: Dictionary = {}
+	for pin in pin_formation.pins:
+		if not is_instance_valid(pin):
+			continue
+
+		var formation_row := int(pin.get_meta("formation_row", -1))
+		var column := int(pin.get_meta("formation_column", -1))
+		var slot_index := _pin_slot_index(formation_row, column)
+		if slot_index < 0:
+			continue
+
+		var uprightness := pin.global_transform.basis.y.normalized().dot(Vector3.UP)
+		standing_by_slot[slot_index] = uprightness >= pin_formation.standing_threshold
+
+	for slot_index in range(10):
+		var dot_style: StyleBoxFlat = _pin_dot_styles.get(slot_index)
+		if dot_style == null:
+			continue
+
+		var is_standing := bool(standing_by_slot.get(slot_index, false))
+		dot_style.bg_color = Color("#681f29") if is_standing else Color("#f2e4c9")
 
 
 const SCORECARD_WIDTH := 520.0
