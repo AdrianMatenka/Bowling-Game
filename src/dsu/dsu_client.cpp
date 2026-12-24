@@ -80,11 +80,12 @@ void DSUClient::send_data_request() {
 
 float DSUClient::apply_sma(
     std::deque<float>& buffer,
-    float value
+    float value,
+    int window_size
 ) {
     buffer.push_back(value);
 
-    if (buffer.size() > SMA_WINDOW_SIZE) {
+    if (static_cast<int>(buffer.size()) > window_size) {
         buffer.pop_front();
     }
 
@@ -202,18 +203,18 @@ void DSUClient::process_packet(const uint8_t* packet, int size) {
     const float raw_acc_y = read_float(packet + 80);
     const float raw_acc_z = read_float(packet + 84);
 
-    data_.acc_x = apply_sma(acc_smooth_x_, raw_acc_x);
-    data_.acc_y = apply_sma(acc_smooth_y_, raw_acc_y);
-    data_.acc_z = apply_sma(acc_smooth_z_, raw_acc_z);
+    data_.acc_x = apply_sma(acc_smooth_x_, raw_acc_x, ACCEL_SMA_WINDOW_SIZE);
+    data_.acc_y = apply_sma(acc_smooth_y_, raw_acc_y, ACCEL_SMA_WINDOW_SIZE);
+    data_.acc_z = apply_sma(acc_smooth_z_, raw_acc_z, ACCEL_SMA_WINDOW_SIZE);
 
     // Gyroscope
     const float raw_gyro_x = read_float(packet + 88);
     const float raw_gyro_y = read_float(packet + 92);
     const float raw_gyro_z = read_float(packet + 96);
 
-    data_.gyro_pitch = apply_sma(gyro_smooth_pitch_, raw_gyro_x);
-    data_.gyro_roll = apply_sma(gyro_smooth_roll_, raw_gyro_y);
-    data_.gyro_yaw = apply_sma(gyro_smooth_yaw_, raw_gyro_z);
+    data_.gyro_pitch = apply_sma(gyro_smooth_pitch_, raw_gyro_x, GYRO_SMA_WINDOW_SIZE);
+    data_.gyro_roll = apply_sma(gyro_smooth_roll_, raw_gyro_y, GYRO_SMA_WINDOW_SIZE);
+    data_.gyro_yaw = apply_sma(gyro_smooth_yaw_, raw_gyro_z, GYRO_SMA_WINDOW_SIZE);
 }
 
 uint32_t DSUClient::calculate_crc32(const uint8_t* data, int size) {
