@@ -317,9 +317,10 @@ def export_glb(objects, materials, atlases):
 
 # USBC tenpin profile. Heights are measured upward from the flat base.
 # Diameters are the target dimensions in the current USBC Equipment Specifications.
-USBC_PIN_PROFILE_VERSION = 1
+USBC_PIN_PROFILE_VERSION = 2
 USBC_PIN_HEIGHT_M = 15.0 * 0.0254
-PROFILE_BIN_SIZE_M = 0.003
+USBC_CAP_START_HEIGHT_IN = 13.5
+USBC_CAP_TOP_RADIUS_M = 0.0012
 USBC_PIN_STATIONS_IN = (
     (0.0, 2.031),
     (0.75, 2.828),
@@ -335,7 +336,6 @@ USBC_PIN_STATIONS_IN = (
     (11.75, 2.094),
     (12.625, 2.406),
     (13.5, 2.547),
-    (15.0, 0.0),
 )
 
 
@@ -372,7 +372,7 @@ def monotone_profile_slopes(profile):
     return slopes
 
 
-def evaluate_pin_profile(profile, height):
+def evaluate_pin_profile(profile, height, slopes=None):
     """Evaluate a monotone cubic profile without overshooting its measured stations."""
     if height <= profile[0][0]:
         return profile[0][1]
@@ -388,7 +388,8 @@ def evaluate_pin_profile(profile, height):
         else:
             high = middle
 
-    slopes = monotone_profile_slopes(profile)
+    if slopes is None:
+        slopes = monotone_profile_slopes(profile)
     x0, y0 = profile[low]
     x1, y1 = profile[high]
     interval = x1 - x0
@@ -404,49 +405,20 @@ def evaluate_pin_profile(profile, height):
     return max(0.0, value)
 
 
-def collect_pin_source_profile(objects, axis_x, axis_y, base_z, source_height):
-    """Sample the existing mesh silhouette from its actual Blender vertices."""
-    radial_bins = {}
-    for obj in objects:
-        for vertex in obj.data.vertices:
-            world = obj.matrix_world @ vertex.co
-            relative_z = min(max(world.z - base_z, 0.0), source_height)
-            bin_index = int(round(relative_z / PROFILE_BIN_SIZE_M))
-            radius = math.hypot(world.x - axis_x, world.y - axis_y)
-            radial_bins.setdefault(bin_index, []).append(radius)
+def evaluate_usbc_pin_radius(profile, slopes, height):
+    """Evaluate the USBC body, then transition into a smooth elliptical crown."""
+    cap_start_height = USBC_CAP_START_HEIGHT_IN * 0.0254
+    cap_start_radius = profile[-1][1]
 
-    profile = []
-    for bin_index, radii in sorted(radial_bins.items()):
-        radii.sort()
-        percentile_index = int((len(radii) - 1) * 0.90)
-        z = min(max(bin_index * PROFILE_BIN_SIZE_M, 0.0), source_height)
-        profile.append((z, radii[percentile_index]))
+    if height <= cap_start_height:
+        return evaluate_pin_profile(profile, height, slopes)
 
-    # Lightly smooth the sampled source silhouette to ignore triangulation noise.
-    if len(profile) > 2:
-        smoothed = [profile[0]]
-        for index in range(1, len(profile) - 1):
-            previous_z, previous_radius = profile[index - 1]
-            current_z, current_radius = profile[index]
-            next_z, next_radius = profile[index + 1]
-            smoothed.append((
-                current_z,
-                previous_radius * 0.20 + current_radius * 0.60 + next_radius * 0.20,
-            ))
-        smoothed.append(profile[-1])
-        profile = smoothed
+    cap_height = USBC_PIN_HEIGHT_M - cap_start_height
+    t = min(max((height - cap_start_height) / cap_height, 0.0), 1.0)
 
-    if profile[0][0] > 0.0:
-        profile.insert(0, (0.0, profile[0][1]))
-    else:
-        profile[0] = (0.0, profile[0][1])
-
-    if profile[-1][0] < source_height:
-        profile.append((source_height, 0.0))
-    else:
-        profile[-1] = (source_height, profile[-1][1])
-
-    return profile
+    # Quarter-ellipse dome: horizontal tangent at the crown base and rounded at the top.
+    radius = cap_start_radius * math.sqrt(max(1.0 - t * t, 0.0))
+    return max(USBC_CAP_TOP_RADIUS_M, radius)
 
 
 def reshape_pin_to_usbc_profile(objects):
@@ -489,31 +461,44 @@ def reshape_pin_to_usbc_profile(objects):
 
     axis_x = (min_x + max_x) * 0.5
     axis_y = (min_y + max_y) * 0.5
-    source_profile = collect_pin_source_profile(
-        objects, axis_x, axis_y, min_z, source_height
-    )
     target_profile = [
         (height_in * 0.0254, diameter_in * 0.5 * 0.0254)
         for height_in, diameter_in in USBC_PIN_STATIONS_IN
     ]
 
+    # Flatten the top tangent at the last measured station so the crown joins smoothly.
+    target_slopes = monotone_profile_slopes(target_profile)
+    target_slopes[-1] = 0.0
+
     height_scale = USBC_PIN_HEIGHT_M / source_height
+    base_source_radius = max(
+        math.hypot(world.x - axis_x, world.y - axis_y)
+        for _obj, _vertex, world in world_vertices
+        if world.z <= min_z + 1e-5
+    )
+    target_base_radius = target_profile[0][1]
     inverse_matrices = {obj.name: obj.matrix_world.inverted() for obj in objects}
 
     for obj, vertex, world in world_vertices:
         source_z = min(max(world.z - min_z, 0.0), source_height)
         target_z = source_z * height_scale
-        source_radius = evaluate_pin_profile(source_profile, source_z)
-        target_radius = evaluate_pin_profile(target_profile, target_z)
+        target_radius = evaluate_usbc_pin_radius(
+            target_profile, target_slopes, target_z
+        )
+        current_radius = math.hypot(world.x - axis_x, world.y - axis_y)
 
-        if source_radius > 1e-6:
-            radial_scale = target_radius / source_radius
-            new_x = axis_x + (world.x - axis_x) * radial_scale
-            new_y = axis_y + (world.y - axis_y) * radial_scale
+        # Preserve the flat underside as a disk instead of collapsing it to a ring.
+        if source_z <= 1e-5 and base_source_radius > 1e-8:
+            radial_scale = target_base_radius / base_source_radius
+        elif current_radius > 1e-8:
+            # Map directly to the target silhouette. Do not divide by a noisy,
+            # vertically sampled source profile: that was causing visible ripples.
+            radial_scale = target_radius / current_radius
         else:
-            new_x = axis_x
-            new_y = axis_y
+            radial_scale = 1.0
 
+        new_x = axis_x + (world.x - axis_x) * radial_scale
+        new_y = axis_y + (world.y - axis_y) * radial_scale
         new_world = Vector((new_x, new_y, min_z + target_z))
         vertex.co = inverse_matrices[obj.name] @ new_world
 
@@ -523,8 +508,8 @@ def reshape_pin_to_usbc_profile(objects):
     scene["usbc_pin_profile_version"] = USBC_PIN_PROFILE_VERSION
     bpy.context.view_layer.update()
     print(
-        "Applied USBC tenpin visual profile: height {:.3f} m; "
-        "base diameter {:.2f} mm; max body diameter {:.2f} mm.".format(
+        "Applied smooth USBC tenpin profile: height {:.3f} m; "
+        "base diameter {:.2f} mm; max body diameter {:.2f} mm; rounded crown.".format(
             USBC_PIN_HEIGHT_M,
             USBC_PIN_STATIONS_IN[0][1] * 25.4,
             USBC_PIN_STATIONS_IN[4][1] * 25.4,
