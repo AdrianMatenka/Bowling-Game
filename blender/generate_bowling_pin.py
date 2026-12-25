@@ -317,10 +317,15 @@ def export_glb(objects, materials, atlases):
 
 # USBC tenpin profile. Heights are measured upward from the flat base.
 # Diameters are the target dimensions in the current USBC Equipment Specifications.
-USBC_PIN_PROFILE_VERSION = 2
+USBC_PIN_PROFILE_VERSION = 3
 USBC_PIN_HEIGHT_M = 15.0 * 0.0254
 USBC_CAP_START_HEIGHT_IN = 13.5
-USBC_CAP_TOP_RADIUS_M = 0.0012
+PIN_RADIAL_SEGMENTS = 192
+PIN_VERTICAL_STEP_M = 0.001
+PIN_RED_BANDS_M = (
+    (0.2925, 0.3045),
+    (0.3145, 0.3250),
+)
 USBC_PIN_STATIONS_IN = (
     (0.0, 2.031),
     (0.75, 2.828),
@@ -406,7 +411,7 @@ def evaluate_pin_profile(profile, height, slopes=None):
 
 
 def evaluate_usbc_pin_radius(profile, slopes, height):
-    """Evaluate the USBC body, then transition into a smooth elliptical crown."""
+    """Evaluate the measured body profile and a smooth ellipsoidal crown."""
     cap_start_height = USBC_CAP_START_HEIGHT_IN * 0.0254
     cap_start_radius = profile[-1][1]
 
@@ -415,106 +420,135 @@ def evaluate_usbc_pin_radius(profile, slopes, height):
 
     cap_height = USBC_PIN_HEIGHT_M - cap_start_height
     t = min(max((height - cap_start_height) / cap_height, 0.0), 1.0)
-
-    # Quarter-ellipse dome: horizontal tangent at the crown base and rounded at the top.
-    radius = cap_start_radius * math.sqrt(max(1.0 - t * t, 0.0))
-    return max(USBC_CAP_TOP_RADIUS_M, radius)
+    return cap_start_radius * math.sqrt(max(1.0 - t * t, 0.0))
 
 
-def reshape_pin_to_usbc_profile(objects):
-    """Reshape only the rendered mesh; collision shapes and rigid-body settings stay intact."""
+def build_procedural_pin_mesh(existing_objects, materials):
+    """Replace the old pin topology with a clean, evenly sampled lathed surface."""
     scene = bpy.context.scene
-    applied_version = int(scene.get("usbc_pin_profile_version", 0))
-    if applied_version >= USBC_PIN_PROFILE_VERSION:
-        print("USBC pin profile already applied; skipping mesh deformation.")
-        return
+    if int(scene.get("usbc_pin_profile_version", 0)) >= USBC_PIN_PROFILE_VERSION:
+        print("Procedural USBC pin mesh already exists; skipping rebuild.")
+        return find_mesh_objects(materials)
 
-    # Make shared mesh datablocks unique before editing their vertices.
-    for obj in objects:
-        if obj.data.users > 1:
-            obj.data = obj.data.copy()
-
-    world_vertices = []
-    min_x = min_y = min_z = float("inf")
-    max_x = max_y = max_z = float("-inf")
-    for obj in objects:
-        for vertex in obj.data.vertices:
-            world = obj.matrix_world @ vertex.co
-            world_vertices.append((obj, vertex, world))
-            min_x = min(min_x, world.x)
-            min_y = min(min_y, world.y)
-            min_z = min(min_z, world.z)
-            max_x = max(max_x, world.x)
-            max_y = max(max_y, world.y)
-            max_z = max(max_z, world.z)
-
-    if not world_vertices:
-        raise RuntimeError("Cannot reshape the pin: no mesh vertices were found.")
-
-    source_height = max_z - min_z
-    if source_height <= 0.30:
-        raise RuntimeError(
-            "Unexpected pin mesh height {:.4f} m; expected a tenpin near 0.38 m.".format(
-                source_height
-            )
-        )
-
-    axis_x = (min_x + max_x) * 0.5
-    axis_y = (min_y + max_y) * 0.5
     target_profile = [
         (height_in * 0.0254, diameter_in * 0.5 * 0.0254)
         for height_in, diameter_in in USBC_PIN_STATIONS_IN
     ]
-
-    # Flatten the top tangent at the last measured station so the crown joins smoothly.
     target_slopes = monotone_profile_slopes(target_profile)
+    # A horizontal tangent at the start of the crown avoids a visible shoulder.
     target_slopes[-1] = 0.0
 
-    height_scale = USBC_PIN_HEIGHT_M / source_height
-    base_source_radius = max(
-        math.hypot(world.x - axis_x, world.y - axis_y)
-        for _obj, _vertex, world in world_vertices
-        if world.z <= min_z + 1e-5
-    )
-    target_base_radius = target_profile[0][1]
-    inverse_matrices = {obj.name: obj.matrix_world.inverted() for obj in objects}
+    cap_start_height = USBC_CAP_START_HEIGHT_IN * 0.0254
+    sample_count = int(math.floor(USBC_PIN_HEIGHT_M / PIN_VERTICAL_STEP_M))
+    heights = [
+        index * PIN_VERTICAL_STEP_M
+        for index in range(sample_count + 1)
+        if index * PIN_VERTICAL_STEP_M < USBC_PIN_HEIGHT_M
+    ]
+    heights.extend((cap_start_height, USBC_PIN_HEIGHT_M - 0.0005))
+    heights = sorted(set(round(value, 7) for value in heights if value < USBC_PIN_HEIGHT_M))
 
-    for obj, vertex, world in world_vertices:
-        source_z = min(max(world.z - min_z, 0.0), source_height)
-        target_z = source_z * height_scale
-        target_radius = evaluate_usbc_pin_radius(
-            target_profile, target_slopes, target_z
-        )
-        current_radius = math.hypot(world.x - axis_x, world.y - axis_y)
+    vertices = []
+    faces = []
+    material_indices = []
+    smooth_flags = []
+    ring_starts = []
 
-        # Preserve the flat underside as a disk instead of collapsing it to a ring.
-        if source_z <= 1e-5 and base_source_radius > 1e-8:
-            radial_scale = target_base_radius / base_source_radius
-        elif current_radius > 1e-8:
-            # Map directly to the target silhouette. Do not divide by a noisy,
-            # vertically sampled source profile: that was causing visible ripples.
-            radial_scale = target_radius / current_radius
-        else:
-            radial_scale = 1.0
+    # Bottom center vertex for a real flat underside.
+    vertices.append((0.0, 0.0, 0.0))
+    bottom_center_index = 0
 
-        new_x = axis_x + (world.x - axis_x) * radial_scale
-        new_y = axis_y + (world.y - axis_y) * radial_scale
-        new_world = Vector((new_x, new_y, min_z + target_z))
-        vertex.co = inverse_matrices[obj.name] @ new_world
+    for height in heights:
+        radius = evaluate_usbc_pin_radius(target_profile, target_slopes, height)
+        ring_starts.append(len(vertices))
+        for segment in range(PIN_RADIAL_SEGMENTS + 1):
+            angle = (2.0 * math.pi * segment) / PIN_RADIAL_SEGMENTS
+            vertices.append((
+                radius * math.cos(angle),
+                radius * math.sin(angle),
+                height,
+            ))
 
-    for obj in objects:
-        obj.data.update()
+    def material_for_height(height):
+        for band_start, band_end in PIN_RED_BANDS_M:
+            if band_start <= height <= band_end:
+                return 1
+        return 0
+
+    # Flat base disk, wound downward so its normal points out of the pin.
+    first_ring = ring_starts[0]
+    for segment in range(PIN_RADIAL_SEGMENTS):
+        faces.append((
+            bottom_center_index,
+            first_ring + segment + 1,
+            first_ring + segment,
+        ))
+        material_indices.append(0)
+        smooth_flags.append(False)
+
+    # Body and crown. Every ring has the same angular resolution and even spacing.
+    for ring_index in range(len(ring_starts) - 1):
+        lower_start = ring_starts[ring_index]
+        upper_start = ring_starts[ring_index + 1]
+        lower_height = heights[ring_index]
+        upper_height = heights[ring_index + 1]
+        band_material = material_for_height((lower_height + upper_height) * 0.5)
+
+        for segment in range(PIN_RADIAL_SEGMENTS):
+            faces.append((
+                lower_start + segment,
+                lower_start + segment + 1,
+                upper_start + segment + 1,
+                upper_start + segment,
+            ))
+            material_indices.append(band_material)
+            smooth_flags.append(True)
+
+    # Rounded tip: a single pole, joined to the last small ring with smooth triangles.
+    tip_index = len(vertices)
+    vertices.append((0.0, 0.0, USBC_PIN_HEIGHT_M))
+    last_ring = ring_starts[-1]
+    for segment in range(PIN_RADIAL_SEGMENTS):
+        faces.append((
+            last_ring + segment,
+            last_ring + segment + 1,
+            tip_index,
+        ))
+        material_indices.append(0)
+        smooth_flags.append(True)
+
+    # Remove the old white body and the old separate red-band meshes.
+    for old_object in existing_objects:
+        bpy.data.objects.remove(old_object, do_unlink=True)
+
+    mesh = bpy.data.meshes.new("BowlingPin_Mesh")
+    mesh.from_pydata(vertices, [], faces)
+    mesh.materials.append(materials[0])
+    mesh.materials.append(materials[1])
+    mesh.update(calc_edges=True)
+
+    for polygon, material_index, use_smooth in zip(
+        mesh.polygons, material_indices, smooth_flags
+    ):
+        polygon.material_index = material_index
+        polygon.use_smooth = use_smooth
+
+    pin_object = bpy.data.objects.new("BowlingPin_Visual", mesh)
+    scene.collection.objects.link(pin_object)
+    pin_object.location = (0.0, 0.0, 0.0)
+    pin_object.rotation_euler = (0.0, 0.0, 0.0)
+    pin_object.scale = (1.0, 1.0, 1.0)
 
     scene["usbc_pin_profile_version"] = USBC_PIN_PROFILE_VERSION
     bpy.context.view_layer.update()
+
     print(
-        "Applied smooth USBC tenpin profile: height {:.3f} m; "
-        "base diameter {:.2f} mm; max body diameter {:.2f} mm; rounded crown.".format(
-            USBC_PIN_HEIGHT_M,
-            USBC_PIN_STATIONS_IN[0][1] * 25.4,
-            USBC_PIN_STATIONS_IN[4][1] * 25.4,
+        "Created procedural USBC bowling pin: {:,} vertices, {:,} polygons, "
+        "{:d} radial segments.".format(
+            len(mesh.vertices), len(mesh.polygons), PIN_RADIAL_SEGMENTS
         )
     )
+    return [pin_object]
 
 
 def apply_smooth_shading(objects):
@@ -536,8 +570,7 @@ def main():
 
     materials = configure_materials()
     objects = find_mesh_objects(materials)
-
-    reshape_pin_to_usbc_profile(objects)
+    objects = build_procedural_pin_mesh(objects, materials)
     apply_smooth_shading(objects)
 
     # Save the editable source before adding temporary bake targets and export copies.
