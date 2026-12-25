@@ -11,6 +11,7 @@
 [ext_resource type="Script" uid="uid://by5op4morshvk" path="res://scripts/game/bowling_camera.gd" id="10_camera"]
 [ext_resource type="Script" path="res://scripts/game/aim_indicator.gd" id="11_aim"]
 [ext_resource type="Script" path="res://scripts/ui/startup_menu.gd" id="12_menu"]
+[ext_resource type="Script" path="res://scripts/ui/ball_selection_menu.gd" id="13_ball_menu"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_ig7tw"]
 size = Vector3(20, 0.5, 28)
@@ -184,3 +185,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("12_menu")
+
+[node name="BallSelectionMenu" type="CanvasLayer" parent="."]
+layer = 30
+script = ExtResource("13_ball_menu")

@@ -146,6 +146,34 @@ func _get_ball_collision_radius() -> float:
     return DEFAULT_BALL_COLLISION_RADIUS
 
 
+func set_visual_model(model_path: String) -> bool:
+    var packed_scene := load(model_path) as PackedScene
+    if packed_scene == null:
+        push_error("Could not load bowling ball model: " + model_path)
+        return false
+
+    var model_instance := packed_scene.instantiate() as Node3D
+    if model_instance == null:
+        push_error("Bowling ball model root must be Node3D: " + model_path)
+        return false
+
+    var previous_model := get_node_or_null("BowlingBallModel")
+    var insert_index := get_child_count()
+    if previous_model != null:
+        insert_index = previous_model.get_index()
+        previous_model.name = "BowlingBallModel_Old"
+
+    model_instance.name = "BowlingBallModel"
+    add_child(model_instance)
+    move_child(model_instance, insert_index)
+
+    if previous_model != null:
+        previous_model.queue_free()
+
+    print("Selected bowling ball visual: ", model_path)
+    return true
+
+
 func reset_ball() -> void:
     if _rolling_audio_player != null and is_instance_valid(_rolling_audio_player):
         _rolling_audio_player.stop()

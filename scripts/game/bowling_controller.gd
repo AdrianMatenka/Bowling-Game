@@ -11,6 +11,10 @@ signal aim_mode_changed(enabled: bool)
 signal aim_adjusted(direction: int)
 signal zoom_toggle_requested
 signal throw_preparation_started
+signal ball_selection_toggle_requested
+signal ball_selection_move_requested(direction: int)
+signal ball_selection_confirm_requested
+signal ball_selection_cancel_requested
 
 # Wartości odczytane w pionowej pozycji telefonu.
 # Są tymczasowe i będą później kalibrowane.
@@ -56,6 +60,9 @@ var latest_data: Dictionary = {}
 var button_a_previous: bool = false
 var button_one_previous: bool = false
 var button_b_previous: bool = false
+var button_two_previous: bool = false
+var ball_selection_active: bool = false
+var ignore_swing_until_b_release: bool = false
 var aim_mode_active: bool = false
 var position_axis: float = 0.0
 var position_release_time: float = 0.0
@@ -163,6 +170,7 @@ func _process(delta: float) -> void:
 		return
 
 	controller_data_updated.emit(latest_data)
+	process_ball_selection_button()
 	process_aim_button()
 	process_zoom_button()
 	process_dpad(delta)
@@ -194,8 +202,23 @@ func _set_active_player_connected(value: bool) -> void:
 		active_player.controller_connected = value
 
 
-func process_aim_button():
-	var button_a = bool(latest_data.get("button_a", false))
+func process_ball_selection_button() -> void:
+	var button_two := bool(latest_data.get("button_two", false))
+
+	if button_two and not button_two_previous:
+		ball_selection_toggle_requested.emit()
+
+	button_two_previous = button_two
+
+
+func process_aim_button() -> void:
+	var button_a := bool(latest_data.get("button_a", false))
+
+	if ball_selection_active:
+		if button_a and not button_a_previous:
+			ball_selection_confirm_requested.emit()
+		button_a_previous = button_a
+		return
 
 	if button_a and not button_a_previous:
 		set_aim_mode(not aim_mode_active)
@@ -203,10 +226,10 @@ func process_aim_button():
 	button_a_previous = button_a
 
 
-func process_zoom_button():
-	var button_one = bool(latest_data.get("button_one", false))
+func process_zoom_button() -> void:
+	var button_one := bool(latest_data.get("button_one", false))
 
-	if button_one and not button_one_previous:
+	if not ball_selection_active and button_one and not button_one_previous:
 		zoom_toggle_requested.emit()
 
 	button_one_previous = button_one
@@ -237,7 +260,29 @@ func set_position_axis(axis: float):
 	position_axis_changed.emit(position_axis)
 
 
+func set_ball_selection_mode(enabled: bool) -> void:
+	if ball_selection_active == enabled:
+		return
+
+	ball_selection_active = enabled
+	set_position_axis(0.0)
+	position_release_time = 0.0
+	reset_dpad_repeat_state()
+	set_aim_mode(false)
+
+	var button_a_held := bool(latest_data.get("button_a", false))
+	var button_b_held := bool(latest_data.get("button_b", false))
+	reset_swing_state()
+	button_a_previous = button_a_held
+	button_b_previous = button_b_held
+	ignore_swing_until_b_release = button_b_held
+
+
 func process_dpad(delta: float):
+	if ball_selection_active:
+		process_ball_selection_dpad(delta)
+		return
+
 	var left_pressed = bool(latest_data.get("dpad_left", false))
 	var right_pressed = bool(latest_data.get("dpad_right", false))
 
@@ -313,6 +358,48 @@ func process_dpad(delta: float):
 			right_repeat_time = 0.0
 
 
+func process_ball_selection_dpad(delta: float) -> void:
+	set_position_axis(0.0)
+	position_release_time = 0.0
+
+	var left_pressed := bool(latest_data.get("dpad_left", false))
+	var right_pressed := bool(latest_data.get("dpad_right", false))
+
+	if left_pressed != right_pressed:
+		if left_pressed:
+			if not left_previous:
+				ball_selection_move_requested.emit(-1)
+				left_hold_time = 0.0
+				left_repeat_time = 0.0
+			else:
+				left_hold_time += delta
+				if left_hold_time >= dpad_initial_repeat_delay:
+					left_repeat_time += delta
+					while left_repeat_time >= dpad_repeat_interval:
+						left_repeat_time -= dpad_repeat_interval
+						ball_selection_move_requested.emit(-1)
+		else:
+			if not right_previous:
+				ball_selection_move_requested.emit(1)
+				right_hold_time = 0.0
+				right_repeat_time = 0.0
+			else:
+				right_hold_time += delta
+				if right_hold_time >= dpad_initial_repeat_delay:
+					right_repeat_time += delta
+					while right_repeat_time >= dpad_repeat_interval:
+						right_repeat_time -= dpad_repeat_interval
+						ball_selection_move_requested.emit(1)
+	else:
+		left_hold_time = 0.0
+		left_repeat_time = 0.0
+		right_hold_time = 0.0
+		right_repeat_time = 0.0
+
+	left_previous = left_pressed
+	right_previous = right_pressed
+
+
 func reset_dpad_repeat_state():
 	left_previous = false
 	right_previous = false
@@ -326,6 +413,22 @@ func reset_dpad_repeat_state():
 
 func process_swing():
 	var button_b = bool(latest_data.get("button_b", false))
+
+	if ball_selection_active:
+		if button_b and not button_b_previous:
+			ball_selection_cancel_requested.emit()
+		button_b_previous = button_b
+		swing_armed = false
+		swing_peak = 0.0
+		swing_peak_axes = Vector3.ZERO
+		prepared_hook_amount = 0.0
+		return
+
+	if ignore_swing_until_b_release:
+		button_b_previous = button_b
+		if not button_b:
+			ignore_swing_until_b_release = false
+		return
 
 	# Przytrzymanie B rozpoczyna przygotowanie rzutu.
 	if button_b and not button_b_previous:
@@ -436,6 +539,7 @@ func reset_swing_state():
 func reset_dpad_state():
 	button_a_previous = false
 	button_one_previous = false
+	button_two_previous = false
 	set_position_axis(0.0)
 	position_release_time = 0.0
 	reset_dpad_repeat_state()
