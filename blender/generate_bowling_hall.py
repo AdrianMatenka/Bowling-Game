@@ -559,37 +559,216 @@ def make_gutter(name, x_center, y_start, y_end, mat):
     bevel.segments = 3
     return obj
 
-def make_pin(name, loc, white, red):
-    profile = [
-        (0.000, 0.000), (0.040, 0.006), (0.055, 0.025), (0.055, 0.060),
-        (0.050, 0.105), (0.041, 0.150), (0.032, 0.205), (0.027, 0.245),
-        (0.029, 0.275), (0.036, 0.310), (0.039, 0.340), (0.034, 0.365),
-        (0.020, 0.379), (0.000, 0.382)
+
+# The six decorative lanes use the same USBC profile as the live Godot pin.
+# They are shared instances and keep their own simple glTF materials rather than
+# competing with the hall walls/floor for pixels in the hall-wide PBR atlas.
+STATIC_PIN_MESH = None
+STATIC_PIN_RADIAL_SEGMENTS = 64
+STATIC_PIN_VERTICAL_STEP_M = 0.0025
+STATIC_PIN_TOP_RADIUS_M = 0.0025
+STATIC_PIN_PROFILE_IN = (
+    (0.0, 2.031),
+    (0.75, 2.828),
+    (2.25, 3.906),
+    (3.375, 4.510),
+    (4.5, 4.766),
+    (5.875, 4.563),
+    (7.25, 3.703),
+    (8.625, 2.472),
+    (9.375, 1.965),
+    (10.0, 1.797),
+    (10.875, 1.870),
+    (11.75, 2.094),
+    (12.625, 2.406),
+    (13.5, 2.547),
+)
+STATIC_PIN_RED_BANDS_M = (
+    (0.2925, 0.3045),
+    (0.3145, 0.3250),
+)
+
+
+def pin_profile_slopes(profile):
+    intervals = [profile[i + 1][0] - profile[i][0] for i in range(len(profile) - 1)]
+    secants = [
+        (profile[i + 1][1] - profile[i][1]) / intervals[i]
+        for i in range(len(intervals))
     ]
-    seg = 32
-    verts, faces = [], []
-    for radius, z in profile:
-        for i in range(seg):
-            a = 2 * math.pi * i / seg
-            verts.append((radius * math.cos(a), radius * math.sin(a), z))
-    for j in range(len(profile) - 1):
-        for i in range(seg):
-            a = j * seg + i
-            b = j * seg + (i + 1) % seg
-            faces.append((a, b, b + seg, a + seg))
-    mesh = bpy.data.meshes.new(name + "_Mesh")
-    mesh.from_pydata(verts, [], faces)
+    if len(profile) == 2:
+        return [secants[0], secants[0]]
+
+    slopes = [secants[0]] + [0.0] * (len(profile) - 2) + [secants[-1]]
+    for index in range(1, len(profile) - 1):
+        previous = secants[index - 1]
+        following = secants[index]
+        if previous == 0.0 or following == 0.0 or previous * following < 0.0:
+            slopes[index] = 0.0
+            continue
+        h0 = intervals[index - 1]
+        h1 = intervals[index]
+        w0 = 2.0 * h1 + h0
+        w1 = h1 + 2.0 * h0
+        slopes[index] = (w0 + w1) / (w0 / previous + w1 / following)
+    return slopes
+
+
+def evaluate_pin_radius(profile, slopes, height):
+    if height <= profile[0][0]:
+        return profile[0][1]
+    if height >= profile[-1][0]:
+        return profile[-1][1]
+
+    low = 0
+    high = len(profile) - 1
+    while high - low > 1:
+        middle = (low + high) // 2
+        if profile[middle][0] <= height:
+            low = middle
+        else:
+            high = middle
+
+    x0, y0 = profile[low]
+    x1, y1 = profile[high]
+    dx = x1 - x0
+    t = (height - x0) / dx
+    t2 = t * t
+    t3 = t2 * t
+    value = (
+        (2.0 * t3 - 3.0 * t2 + 1.0) * y0
+        + (t3 - 2.0 * t2 + t) * dx * slopes[low]
+        + (-2.0 * t3 + 3.0 * t2) * y1
+        + (t3 - t2) * dx * slopes[high]
+    )
+    return max(0.0, value)
+
+
+def build_static_pin_mesh(white, red):
+    """Build a smooth, high-resolution lathe mesh shared by all static pin instances."""
+    profile = [
+        (height_in * 0.0254, diameter_in * 0.5 * 0.0254)
+        for height_in, diameter_in in STATIC_PIN_PROFILE_IN
+    ]
+    slopes = pin_profile_slopes(profile)
+    # Give the crown a horizontal tangent where it joins the neck.
+    slopes[-1] = 0.0
+
+    pin_height = 15.0 * 0.0254
+    cap_start = 13.5 * 0.0254
+    cap_start_radius = profile[-1][1]
+    cap_height = pin_height - cap_start
+
+    def radius_at(height):
+        if height <= cap_start:
+            return evaluate_pin_radius(profile, slopes, height)
+        t = min(max((height - cap_start) / cap_height, 0.0), 1.0)
+        # Smooth elliptical crown with a tiny flat rounded top, not a sharp needle.
+        return math.sqrt(
+            cap_start_radius * cap_start_radius * (1.0 - t * t)
+            + STATIC_PIN_TOP_RADIUS_M * STATIC_PIN_TOP_RADIUS_M * (t * t)
+        )
+
+    heights = [
+        index * STATIC_PIN_VERTICAL_STEP_M
+        for index in range(int(pin_height / STATIC_PIN_VERTICAL_STEP_M) + 1)
+        if index * STATIC_PIN_VERTICAL_STEP_M < pin_height
+    ]
+    heights.extend((
+        cap_start,
+        pin_height,
+        *(height for band in STATIC_PIN_RED_BANDS_M for height in band),
+    ))
+    heights = sorted(set(round(height, 7) for height in heights))
+
+    segments = STATIC_PIN_RADIAL_SEGMENTS
+    vertices = [(0.0, 0.0, 0.0)]
+    faces = []
+    face_materials = []
+    face_smooth = []
+    ring_starts = []
+
+    for height in heights:
+        radius = radius_at(height)
+        ring_starts.append(len(vertices))
+        for segment in range(segments):
+            angle = 2.0 * math.pi * segment / segments
+            vertices.append((
+                radius * math.cos(angle),
+                radius * math.sin(angle),
+                height,
+            ))
+
+    # Flat base disk facing downwards.
+    first_ring = ring_starts[0]
+    for segment in range(segments):
+        current = first_ring + segment
+        following = first_ring + ((segment + 1) % segments)
+        faces.append((0, following, current))
+        face_materials.append(0)
+        face_smooth.append(False)
+
+    for ring_index in range(len(ring_starts) - 1):
+        lower_start = ring_starts[ring_index]
+        upper_start = ring_starts[ring_index + 1]
+        lower_height = heights[ring_index]
+        upper_height = heights[ring_index + 1]
+        middle_height = (lower_height + upper_height) * 0.5
+        material_index = int(any(
+            start <= middle_height <= end
+            for start, end in STATIC_PIN_RED_BANDS_M
+        ))
+
+        for segment in range(segments):
+            current = lower_start + segment
+            following = lower_start + ((segment + 1) % segments)
+            next_following = upper_start + ((segment + 1) % segments)
+            next_current = upper_start + segment
+            faces.append((current, following, next_following, next_current))
+            face_materials.append(material_index)
+            face_smooth.append(True)
+
+    # Tiny flat disk at the top keeps the crown rounded instead of pointed.
+    top_center = len(vertices)
+    vertices.append((0.0, 0.0, pin_height))
+    top_ring = ring_starts[-1]
+    for segment in range(segments):
+        current = top_ring + segment
+        following = top_ring + ((segment + 1) % segments)
+        faces.append((current, following, top_center))
+        face_materials.append(0)
+        face_smooth.append(False)
+
+    mesh = bpy.data.meshes.new("StaticBowlingPin_USBC_Mesh")
+    mesh.from_pydata(vertices, [], faces)
     mesh.materials.append(white)
     mesh.materials.append(red)
-    mesh.update()
-    obj = bpy.data.objects.new(name, mesh)
+    mesh.update(calc_edges=True)
+
+    for polygon, material_index, use_smooth in zip(
+        mesh.polygons, face_materials, face_smooth
+    ):
+        polygon.material_index = material_index
+        polygon.use_smooth = use_smooth
+
+    print(
+        "Created shared static pin mesh: {:,} vertices, {:,} polygons, "
+        "{:d} radial segments.".format(
+            len(mesh.vertices), len(mesh.polygons), segments
+        )
+    )
+    return mesh
+
+
+def make_pin(name, loc, white, red):
+    global STATIC_PIN_MESH
+    if STATIC_PIN_MESH is None:
+        STATIC_PIN_MESH = build_static_pin_mesh(white, red)
+
+    obj = bpy.data.objects.new(name, STATIC_PIN_MESH)
     bpy.context.collection.objects.link(obj)
     obj.location = loc
-    for p in mesh.polygons:
-        p.use_smooth = True
-        z = sum(mesh.vertices[i].co.z for i in p.vertices) / len(p.vertices)
-        p.material_index = int(0.292 <= z <= 0.304 or 0.313 <= z <= 0.325)
     return obj
+
 
 def make_ball_rack(x, y, metal, dark, ball_mats):
     """Build a grounded, three-ball return stand with actual support under each ball."""
@@ -789,7 +968,6 @@ def main():
     add_noise_finish(ceiling, 68.0, 0.16, 0.012, (0.82, 0.96),
                      ((0.012, 0.015, 0.022), (0.030, 0.035, 0.047)))
     white = material("Pins | polished ivory resin", (0.90, 0.89, 0.82), 0.22)
-    add_noise_finish(white, 145.0, 0.025, 0.0015, (0.18, 0.25))
     add_coat(white, 0.22, 0.16)
     red = material("Pins | glossy red enamel", (0.72, 0.018, 0.025), 0.20)
     add_coat(red, 0.30, 0.13)
@@ -932,9 +1110,14 @@ def main():
         obj for obj in bpy.context.scene.objects
         if obj.type == "MESH" and len(obj.data.polygons) > 0
     ]
-    materials = collect_mesh_materials(mesh_objects)
+    bake_mesh_objects = [
+        obj for obj in mesh_objects
+        if not obj.name.startswith("Static_Pin_Lane_")
+    ]
+    materials = collect_mesh_materials(bake_mesh_objects)
     with tempfile.TemporaryDirectory(prefix="bowling_hall_pbr_") as temp_dir:
-        atlases = bake_pbr_atlases(mesh_objects, materials, temp_dir)
+        atlases = bake_pbr_atlases(bake_mesh_objects, materials, temp_dir)
+        # Static pins keep their clean ivory/enamel Principled materials.
         apply_gltf_baked_materials(mesh_objects, materials, atlases)
 
         bpy.ops.object.select_all(action="SELECT")
