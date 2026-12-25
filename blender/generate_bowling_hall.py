@@ -564,8 +564,8 @@ def make_gutter(name, x_center, y_start, y_end, mat):
 # They are shared instances and keep their own simple glTF materials rather than
 # competing with the hall walls/floor for pixels in the hall-wide PBR atlas.
 STATIC_PIN_MESH = None
-STATIC_PIN_RADIAL_SEGMENTS = 48
-STATIC_PIN_VERTICAL_STEP_M = 0.0035
+STATIC_PIN_RADIAL_SEGMENTS = 64
+STATIC_PIN_VERTICAL_STEP_M = 0.0025
 STATIC_PIN_TOP_RADIUS_M = 0.0025
 # Keep inactive-lane decorative pins aligned with the live USBC pin mesh.
 STATIC_PIN_PROFILE_IN = (

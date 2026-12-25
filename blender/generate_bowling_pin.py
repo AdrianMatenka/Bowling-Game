@@ -577,6 +577,7 @@ def main():
     objects = find_mesh_objects(materials)
     objects = build_procedural_pin_mesh(objects, materials)
     apply_smooth_shading(objects)
+    print("Using live bowling pin profile version:", USBC_PIN_PROFILE_VERSION)
 
     # Save the editable source before adding temporary bake targets and export copies.
     bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
