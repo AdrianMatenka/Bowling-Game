@@ -7,6 +7,7 @@ on:
     paths:
       - blender/generate_bowling_hall.py
       - blender/generate_bowling_pin.py
+      - blender/generate_bowling_ball.py
       - .github/workflows/build-bowling-hall.yml
 
 permissions:
@@ -43,7 +44,12 @@ jobs:
           else
             echo "pin=false" >> "$GITHUB_OUTPUT"
           fi
-          if grep -Eq "^blender/generate_bowling_(hall|pin)\.py$" <<< "$FILES"; then
+          if grep -Fxq "blender/generate_bowling_ball.py" <<< "$FILES"; then
+            echo "ball=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ball=false" >> "$GITHUB_OUTPUT"
+          fi
+          if grep -Eq "^blender/generate_bowling_(hall|pin|ball)\.py$" <<< "$FILES"; then
             echo "any=true" >> "$GITHUB_OUTPUT"
           else
             echo "any=false" >> "$GITHUB_OUTPUT"
@@ -63,6 +69,10 @@ jobs:
         if: steps.changed.outputs.pin == 'true'
         run: blender --background --python blender/generate_bowling_pin.py
 
+      - name: Generate the five editable bowling ball variants and baked GLB exports
+        if: steps.changed.outputs.ball == 'true'
+        run: blender --background --python blender/generate_bowling_ball.py
+
       - name: Attach generated Blender files to this run
         if: steps.changed.outputs.any == 'true'
         uses: actions/upload-artifact@v4
@@ -73,6 +83,12 @@ jobs:
             assets/models/bowling_hall.glb
             assets/models/bowling_pin.blend
             assets/models/bowling_pin.glb
+            assets/models/bowling_ball.blend
+            assets/models/bowling_ball.glb
+            assets/models/bowling_ball_crimson.glb
+            assets/models/bowling_ball_nebula.glb
+            assets/models/bowling_ball_copper.glb
+            assets/models/bowling_ball_emerald.glb
           if-no-files-found: error
           retention-days: 7
 
@@ -82,6 +98,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HALL_CHANGED: ${{ steps.changed.outputs.hall }}
           PIN_CHANGED: ${{ steps.changed.outputs.pin }}
+          BALL_CHANGED: ${{ steps.changed.outputs.ball }}
         run: |
           python3 - <<'PY'
           import base64
@@ -111,6 +128,15 @@ jobs:
                   "assets/models/bowling_pin.blend",
                   "assets/models/bowling_pin.glb",
               ))
+          if os.environ.get("BALL_CHANGED", "false").lower() == "true":
+              paths.extend((
+                  "assets/models/bowling_ball.blend",
+                  "assets/models/bowling_ball.glb",
+                  "assets/models/bowling_ball_crimson.glb",
+                  "assets/models/bowling_ball_nebula.glb",
+                  "assets/models/bowling_ball_copper.glb",
+                  "assets/models/bowling_ball_emerald.glb",
+              ))
           if not paths:
               print("No Blender asset source changed; skipping upload.")
               raise SystemExit(0)
@@ -120,20 +146,24 @@ jobs:
                   encoded = base64.b64encode(source.read()).decode("ascii")
 
               endpoint = api_root + path
+              payload = {
+                  "message": "Regenerate Blender bowling assets",
+                  "content": encoded,
+                  "branch": "development",
+              }
               get_request = urllib.request.Request(
                   endpoint + "?ref=development",
                   headers=headers,
                   method="GET",
               )
-              with urllib.request.urlopen(get_request, timeout=60) as response:
-                  current = json.loads(response.read().decode("utf-8"))
-
-              payload = {
-                  "message": "Regenerate Blender bowling assets",
-                  "content": encoded,
-                  "sha": current["sha"],
-                  "branch": "development",
-              }
+              try:
+                  with urllib.request.urlopen(get_request, timeout=60) as response:
+                      current = json.loads(response.read().decode("utf-8"))
+                      payload["sha"] = current["sha"]
+              except urllib.error.HTTPError as error:
+                  if error.code != 404:
+                      raise
+                  print(f"Creating new asset: {path}")
               body = json.dumps(payload).encode("utf-8")
               put_request = urllib.request.Request(
                   endpoint,
