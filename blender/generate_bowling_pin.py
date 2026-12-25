@@ -321,6 +321,7 @@ USBC_PIN_PROFILE_VERSION = 4
 USBC_PIN_HEIGHT_M = 15.0 * 0.0254
 USBC_CAP_START_HEIGHT_IN = 13.5
 USBC_CAP_TOP_RADIUS_M = 0.0025
+# A small flat cap gives the live mesh the same rounded, non-pointed crown.
 PIN_RADIAL_SEGMENTS = 192
 PIN_VERTICAL_STEP_M = 0.001
 PIN_RED_BANDS_M = (
