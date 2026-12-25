@@ -5,13 +5,15 @@ Run from the repository root with Blender 5.3:
 
 The editable .blend retains the Principled materials. The GLB gets baked
 Base Color, Roughness and tangent-space Normal atlases for reliable PBR import.
-The pin mesh, proportions, transforms and gameplay collision are not changed.
+The visible pin mesh is reshaped to the USBC tenpin dimensional profile. Gameplay collision and physics settings are not changed.
 This script is also the CI entry point after editing the source .blend file.
 The shared GitHub Actions workflow detects this script by the pushed commit diff.
 """
 from pathlib import Path
+import math
 import tempfile
 import bpy
+from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets" / "models"
@@ -312,6 +314,223 @@ def export_glb(objects, materials, atlases):
     )
 
 
+
+# USBC tenpin profile. Heights are measured upward from the flat base.
+# Diameters are the target dimensions in the current USBC Equipment Specifications.
+USBC_PIN_PROFILE_VERSION = 1
+USBC_PIN_HEIGHT_M = 15.0 * 0.0254
+PROFILE_BIN_SIZE_M = 0.003
+USBC_PIN_STATIONS_IN = (
+    (0.0, 2.031),
+    (0.75, 2.828),
+    (2.25, 3.906),
+    (3.375, 4.510),
+    (4.5, 4.766),
+    (5.875, 4.563),
+    (7.25, 3.703),
+    (8.625, 2.472),
+    (9.375, 1.965),
+    (10.0, 1.797),
+    (10.875, 1.870),
+    (11.75, 2.094),
+    (12.625, 2.406),
+    (13.5, 2.547),
+    (15.0, 0.0),
+)
+
+
+def monotone_profile_slopes(profile):
+    """Return shape-preserving cubic Hermite slopes for a sampled radius profile."""
+    if len(profile) < 2:
+        raise RuntimeError("A pin profile needs at least two vertical samples.")
+
+    intervals = [profile[i + 1][0] - profile[i][0] for i in range(len(profile) - 1)]
+    if any(interval <= 0.0 for interval in intervals):
+        raise RuntimeError("Pin profile heights must be strictly increasing.")
+
+    secants = [
+        (profile[i + 1][1] - profile[i][1]) / intervals[i]
+        for i in range(len(intervals))
+    ]
+    if len(profile) == 2:
+        return [secants[0], secants[0]]
+
+    slopes = [secants[0]] + [0.0] * (len(profile) - 2) + [secants[-1]]
+    for index in range(1, len(profile) - 1):
+        previous = secants[index - 1]
+        following = secants[index]
+        if previous == 0.0 or following == 0.0 or previous * following < 0.0:
+            slopes[index] = 0.0
+            continue
+        h_previous = intervals[index - 1]
+        h_following = intervals[index]
+        weight_a = 2.0 * h_following + h_previous
+        weight_b = h_following + 2.0 * h_previous
+        slopes[index] = (weight_a + weight_b) / (
+            weight_a / previous + weight_b / following
+        )
+    return slopes
+
+
+def evaluate_pin_profile(profile, height):
+    """Evaluate a monotone cubic profile without overshooting its measured stations."""
+    if height <= profile[0][0]:
+        return profile[0][1]
+    if height >= profile[-1][0]:
+        return profile[-1][1]
+
+    low = 0
+    high = len(profile) - 1
+    while high - low > 1:
+        middle = (low + high) // 2
+        if profile[middle][0] <= height:
+            low = middle
+        else:
+            high = middle
+
+    slopes = monotone_profile_slopes(profile)
+    x0, y0 = profile[low]
+    x1, y1 = profile[high]
+    interval = x1 - x0
+    t = (height - x0) / interval
+    t2 = t * t
+    t3 = t2 * t
+    value = (
+        (2.0 * t3 - 3.0 * t2 + 1.0) * y0
+        + (t3 - 2.0 * t2 + t) * interval * slopes[low]
+        + (-2.0 * t3 + 3.0 * t2) * y1
+        + (t3 - t2) * interval * slopes[high]
+    )
+    return max(0.0, value)
+
+
+def collect_pin_source_profile(objects, axis_x, axis_y, base_z, source_height):
+    """Sample the existing mesh silhouette from its actual Blender vertices."""
+    radial_bins = {}
+    for obj in objects:
+        for vertex in obj.data.vertices:
+            world = obj.matrix_world @ vertex.co
+            relative_z = min(max(world.z - base_z, 0.0), source_height)
+            bin_index = int(round(relative_z / PROFILE_BIN_SIZE_M))
+            radius = math.hypot(world.x - axis_x, world.y - axis_y)
+            radial_bins.setdefault(bin_index, []).append(radius)
+
+    profile = []
+    for bin_index, radii in sorted(radial_bins.items()):
+        radii.sort()
+        percentile_index = int((len(radii) - 1) * 0.90)
+        z = min(max(bin_index * PROFILE_BIN_SIZE_M, 0.0), source_height)
+        profile.append((z, radii[percentile_index]))
+
+    # Lightly smooth the sampled source silhouette to ignore triangulation noise.
+    if len(profile) > 2:
+        smoothed = [profile[0]]
+        for index in range(1, len(profile) - 1):
+            previous_z, previous_radius = profile[index - 1]
+            current_z, current_radius = profile[index]
+            next_z, next_radius = profile[index + 1]
+            smoothed.append((
+                current_z,
+                previous_radius * 0.20 + current_radius * 0.60 + next_radius * 0.20,
+            ))
+        smoothed.append(profile[-1])
+        profile = smoothed
+
+    if profile[0][0] > 0.0:
+        profile.insert(0, (0.0, profile[0][1]))
+    else:
+        profile[0] = (0.0, profile[0][1])
+
+    if profile[-1][0] < source_height:
+        profile.append((source_height, 0.0))
+    else:
+        profile[-1] = (source_height, profile[-1][1])
+
+    return profile
+
+
+def reshape_pin_to_usbc_profile(objects):
+    """Reshape only the rendered mesh; collision shapes and rigid-body settings stay intact."""
+    scene = bpy.context.scene
+    applied_version = int(scene.get("usbc_pin_profile_version", 0))
+    if applied_version >= USBC_PIN_PROFILE_VERSION:
+        print("USBC pin profile already applied; skipping mesh deformation.")
+        return
+
+    # Make shared mesh datablocks unique before editing their vertices.
+    for obj in objects:
+        if obj.data.users > 1:
+            obj.data = obj.data.copy()
+
+    world_vertices = []
+    min_x = min_y = min_z = float("inf")
+    max_x = max_y = max_z = float("-inf")
+    for obj in objects:
+        for vertex in obj.data.vertices:
+            world = obj.matrix_world @ vertex.co
+            world_vertices.append((obj, vertex, world))
+            min_x = min(min_x, world.x)
+            min_y = min(min_y, world.y)
+            min_z = min(min_z, world.z)
+            max_x = max(max_x, world.x)
+            max_y = max(max_y, world.y)
+            max_z = max(max_z, world.z)
+
+    if not world_vertices:
+        raise RuntimeError("Cannot reshape the pin: no mesh vertices were found.")
+
+    source_height = max_z - min_z
+    if source_height <= 0.30:
+        raise RuntimeError(
+            "Unexpected pin mesh height {:.4f} m; expected a tenpin near 0.38 m.".format(
+                source_height
+            )
+        )
+
+    axis_x = (min_x + max_x) * 0.5
+    axis_y = (min_y + max_y) * 0.5
+    source_profile = collect_pin_source_profile(
+        objects, axis_x, axis_y, min_z, source_height
+    )
+    target_profile = [
+        (height_in * 0.0254, diameter_in * 0.5 * 0.0254)
+        for height_in, diameter_in in USBC_PIN_STATIONS_IN
+    ]
+
+    height_scale = USBC_PIN_HEIGHT_M / source_height
+    inverse_matrices = {obj.name: obj.matrix_world.inverted() for obj in objects}
+
+    for obj, vertex, world in world_vertices:
+        source_z = min(max(world.z - min_z, 0.0), source_height)
+        target_z = source_z * height_scale
+        source_radius = evaluate_pin_profile(source_profile, source_z)
+        target_radius = evaluate_pin_profile(target_profile, target_z)
+
+        if source_radius > 1e-6:
+            radial_scale = target_radius / source_radius
+            new_x = axis_x + (world.x - axis_x) * radial_scale
+            new_y = axis_y + (world.y - axis_y) * radial_scale
+        else:
+            new_x = axis_x
+            new_y = axis_y
+
+        new_world = Vector((new_x, new_y, min_z + target_z))
+        vertex.co = inverse_matrices[obj.name] @ new_world
+
+    for obj in objects:
+        obj.data.update()
+
+    scene["usbc_pin_profile_version"] = USBC_PIN_PROFILE_VERSION
+    bpy.context.view_layer.update()
+    print(
+        "Applied USBC tenpin visual profile: height {:.3f} m; "
+        "base diameter {:.2f} mm; max body diameter {:.2f} mm.".format(
+            USBC_PIN_HEIGHT_M,
+            USBC_PIN_STATIONS_IN[0][1] * 25.4,
+            USBC_PIN_STATIONS_IN[4][1] * 25.4,
+        )
+    )
+
 def main():
     if not BLEND_PATH.exists():
         raise FileNotFoundError("Pin source file not found: " + str(BLEND_PATH))
@@ -320,6 +539,8 @@ def main():
 
     materials = configure_materials()
     objects = find_mesh_objects(materials)
+
+    reshape_pin_to_usbc_profile(objects)
 
     # Save the editable source before adding temporary bake targets and export copies.
     bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
