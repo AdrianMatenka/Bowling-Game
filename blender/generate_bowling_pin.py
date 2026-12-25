@@ -6,6 +6,7 @@ Run from the repository root with Blender 5.3:
 The editable .blend retains the Principled materials. The GLB gets baked
 Base Color, Roughness and tangent-space Normal atlases for reliable PBR import.
 The pin mesh, proportions, transforms and gameplay collision are not changed.
+This script is also the CI entry point after editing the source .blend file.
 """
 from pathlib import Path
 import tempfile
