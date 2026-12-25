@@ -1,4 +1,4 @@
-name: Regenerate Blender Bowling Hall
+name: Regenerate Blender Bowling Assets
 
 on:
   push:
@@ -6,17 +6,19 @@ on:
       - development
     paths:
       - blender/generate_bowling_hall.py
+      - blender/generate_bowling_pin.py
       - .github/workflows/build-bowling-hall.yml
 
 permissions:
   contents: write
 
 concurrency:
-  group: bowling-hall-development
+  group: bowling-assets-development
   cancel-in-progress: false
 
 jobs:
   regenerate:
+    if: contains(join(github.event.head_commit.modified, ','), 'blender/generate_bowling_hall.py') || contains(join(github.event.head_commit.modified, ','), 'blender/generate_bowling_pin.py')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -30,22 +32,31 @@ jobs:
         with:
           version: "5.3"
 
-      - name: Generate the editable Blender scene and Godot export
+      - name: Generate the editable Blender hall and Godot export
+        if: contains(join(github.event.head_commit.modified, ','), 'blender/generate_bowling_hall.py')
         run: blender --background --python blender/generate_bowling_hall.py
+
+      - name: Bake the pin materials and export the Godot model
+        if: contains(join(github.event.head_commit.modified, ','), 'blender/generate_bowling_pin.py')
+        run: blender --background --python blender/generate_bowling_pin.py
 
       - name: Attach generated Blender files to this run
         uses: actions/upload-artifact@v4
         with:
-          name: bowling-hall-blender-assets
+          name: bowling-blender-assets
           path: |
             assets/models/bowling_hall.blend
             assets/models/bowling_hall.glb
+            assets/models/bowling_pin.blend
+            assets/models/bowling_pin.glb
           if-no-files-found: error
           retention-days: 7
 
       - name: Upload regenerated Blender files without replacing other commits
         env:
           GH_TOKEN: ${{ github.token }}
+          HALL_CHANGED: ${{ contains(join(github.event.head_commit.modified, ','), 'blender/generate_bowling_hall.py') }}
+          PIN_CHANGED: ${{ contains(join(github.event.head_commit.modified, ','), 'blender/generate_bowling_pin.py') }}
         run: |
           python3 - <<'PY'
           import base64
@@ -64,10 +75,22 @@ jobs:
               "Content-Type": "application/json",
           }
 
-          for path in (
-              "assets/models/bowling_hall.blend",
-              "assets/models/bowling_hall.glb",
-          ):
+          paths = []
+          if os.environ.get("HALL_CHANGED", "false").lower() == "true":
+              paths.extend((
+                  "assets/models/bowling_hall.blend",
+                  "assets/models/bowling_hall.glb",
+              ))
+          if os.environ.get("PIN_CHANGED", "false").lower() == "true":
+              paths.extend((
+                  "assets/models/bowling_pin.blend",
+                  "assets/models/bowling_pin.glb",
+              ))
+          if not paths:
+              print("No Blender asset source changed; skipping upload.")
+              raise SystemExit(0)
+
+          for path in paths:
               with open(path, "rb") as source:
                   encoded = base64.b64encode(source.read()).decode("ascii")
 
@@ -81,7 +104,7 @@ jobs:
                   current = json.loads(response.read().decode("utf-8"))
 
               payload = {
-                  "message": "Regenerate bowling hall Blender assets",
+                  "message": "Regenerate Blender bowling assets",
                   "content": encoded,
                   "sha": current["sha"],
                   "branch": "development",
