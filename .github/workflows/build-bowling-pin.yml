@@ -1,6 +1,7 @@
 name: Regenerate Blender Bowling Pin
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - development
@@ -45,7 +46,7 @@ jobs:
 
       - name: Upload regenerated Blender files without replacing other commits
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           python3 - <<'PY'
           import base64
