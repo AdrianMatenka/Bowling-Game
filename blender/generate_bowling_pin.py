@@ -531,6 +531,18 @@ def reshape_pin_to_usbc_profile(objects):
         )
     )
 
+
+def apply_smooth_shading(objects):
+    """Use interpolated vertex normals without changing the visible mesh geometry."""
+    polygon_count = 0
+    for obj in objects:
+        for polygon in obj.data.polygons:
+            polygon.use_smooth = True
+            polygon_count += 1
+        obj.data.update()
+    print("Enabled smooth shading on {:,} pin polygons.".format(polygon_count))
+
+
 def main():
     if not BLEND_PATH.exists():
         raise FileNotFoundError("Pin source file not found: " + str(BLEND_PATH))
@@ -541,6 +553,7 @@ def main():
     objects = find_mesh_objects(materials)
 
     reshape_pin_to_usbc_profile(objects)
+    apply_smooth_shading(objects)
 
     # Save the editable source before adding temporary bake targets and export copies.
     bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
