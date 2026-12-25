@@ -6,7 +6,7 @@ extends Camera3D
 @export var camera_distance_behind_ball: float = 1.6
 @export var focus_height: float = 0.35
 @export var focus_point_z: float = -7.7
-@export_range(20.0, 110.0, 1.0) var starting_fov: float = 55.0
+@export_range(20.0, 110.0, 1.0) var starting_fov: float = 42.0
 @export_range(10.0, 90.0, 0.1) var manual_zoom_fov: float = 29.2
 @export_range(0.05, 2.0, 0.05) var manual_zoom_duration: float = 0.25
 
