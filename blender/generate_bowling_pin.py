@@ -7,6 +7,7 @@ The editable .blend retains the Principled materials. The GLB gets baked
 Base Color, Roughness and tangent-space Normal atlases for reliable PBR import.
 The pin mesh, proportions, transforms and gameplay collision are not changed.
 This script is also the CI entry point after editing the source .blend file.
+The shared GitHub Actions workflow detects this script by the pushed commit diff.
 """
 from pathlib import Path
 import tempfile
