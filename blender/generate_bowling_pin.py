@@ -317,9 +317,10 @@ def export_glb(objects, materials, atlases):
 
 # USBC tenpin profile. Heights are measured upward from the flat base.
 # Diameters are the target dimensions in the current USBC Equipment Specifications.
-USBC_PIN_PROFILE_VERSION = 3
+USBC_PIN_PROFILE_VERSION = 4
 USBC_PIN_HEIGHT_M = 15.0 * 0.0254
 USBC_CAP_START_HEIGHT_IN = 13.5
+USBC_CAP_TOP_RADIUS_M = 0.0025
 PIN_RADIAL_SEGMENTS = 192
 PIN_VERTICAL_STEP_M = 0.001
 PIN_RED_BANDS_M = (
@@ -420,7 +421,10 @@ def evaluate_usbc_pin_radius(profile, slopes, height):
 
     cap_height = USBC_PIN_HEIGHT_M - cap_start_height
     t = min(max((height - cap_start_height) / cap_height, 0.0), 1.0)
-    return cap_start_radius * math.sqrt(max(1.0 - t * t, 0.0))
+    return math.sqrt(
+        cap_start_radius * cap_start_radius * (1.0 - t * t)
+        + USBC_CAP_TOP_RADIUS_M * USBC_CAP_TOP_RADIUS_M * (t * t)
+    )
 
 
 def build_procedural_pin_mesh(existing_objects, materials):
@@ -445,8 +449,8 @@ def build_procedural_pin_mesh(existing_objects, materials):
         for index in range(sample_count + 1)
         if index * PIN_VERTICAL_STEP_M < USBC_PIN_HEIGHT_M
     ]
-    heights.extend((cap_start_height, USBC_PIN_HEIGHT_M - 0.0005))
-    heights = sorted(set(round(value, 7) for value in heights if value < USBC_PIN_HEIGHT_M))
+    heights.extend((cap_start_height, USBC_PIN_HEIGHT_M))
+    heights = sorted(set(round(value, 7) for value in heights if value <= USBC_PIN_HEIGHT_M))
 
     vertices = []
     faces = []
@@ -504,18 +508,18 @@ def build_procedural_pin_mesh(existing_objects, materials):
             material_indices.append(band_material)
             smooth_flags.append(True)
 
-    # Rounded tip: a single pole, joined to the last small ring with smooth triangles.
-    tip_index = len(vertices)
+    # Tiny flat disk on the rounded crown: avoid a sharp needle point.
+    top_center_index = len(vertices)
     vertices.append((0.0, 0.0, USBC_PIN_HEIGHT_M))
     last_ring = ring_starts[-1]
     for segment in range(PIN_RADIAL_SEGMENTS):
         faces.append((
             last_ring + segment,
-            last_ring + segment + 1,
-            tip_index,
+            last_ring + ((segment + 1) % PIN_RADIAL_SEGMENTS),
+            top_center_index,
         ))
         material_indices.append(0)
-        smooth_flags.append(True)
+        smooth_flags.append(False)
 
     # Remove the old white body and the old separate red-band meshes.
     for old_object in existing_objects:
