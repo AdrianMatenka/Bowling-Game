@@ -85,7 +85,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not _is_open or not event is InputEventKey:
+	if not _is_open or not (event is InputEventKey):
 		return
 
 	var key_event := event as InputEventKey
@@ -323,8 +323,8 @@ func _create_preview_world() -> void:
 	camera.name = "PreviewCamera"
 	camera.position = Vector3(0.0, 0.19, 0.68)
 	camera.fov = 39.0
-	camera.look_at(Vector3.ZERO, Vector3.UP)
 	_preview_root.add_child(camera)
+	camera.look_at(Vector3.ZERO, Vector3.UP)
 	camera.current = true
 
 	var key_light := DirectionalLight3D.new()
