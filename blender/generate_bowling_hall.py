@@ -564,8 +564,8 @@ def make_gutter(name, x_center, y_start, y_end, mat):
 # They are shared instances and keep their own simple glTF materials rather than
 # competing with the hall walls/floor for pixels in the hall-wide PBR atlas.
 STATIC_PIN_MESH = None
-STATIC_PIN_RADIAL_SEGMENTS = 64
-STATIC_PIN_VERTICAL_STEP_M = 0.0025
+STATIC_PIN_RADIAL_SEGMENTS = 48
+STATIC_PIN_VERTICAL_STEP_M = 0.0035
 STATIC_PIN_TOP_RADIUS_M = 0.0025
 STATIC_PIN_PROFILE_IN = (
     (0.0, 2.031),
@@ -1100,8 +1100,19 @@ def main():
             cube("Ceiling_Light_Diffuser", (x, y, 4.985), (1.02, 0.49, 0.018), diffuser, 0.025)
 
     # Save the editable source first: it keeps the original procedural materials intact.
+    # Static pin instances intentionally keep their origin at the base.
+    # Their mesh datablock is shared, so do not run origin_set on these instances.
+    bpy.ops.object.select_all(action="DESELECT")
+    origin_objects = [
+        obj for obj in bpy.context.scene.objects
+        if not (obj.type == "MESH" and obj.name.startswith("Static_Pin_Lane_"))
+    ]
+    for obj in origin_objects:
+        obj.select_set(True)
+    if origin_objects:
+        bpy.context.view_layer.objects.active = origin_objects[0]
+        bpy.ops.object.origin_set(type="ORIGIN_GEOMETRY", center="BOUNDS")
     bpy.ops.object.select_all(action="SELECT")
-    bpy.ops.object.origin_set(type="ORIGIN_GEOMETRY", center="BOUNDS")
     bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
 
     # Bake the original per-object procedural shaders into shared UV atlases.
