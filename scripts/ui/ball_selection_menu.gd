@@ -53,6 +53,7 @@ const COLOR_BURGUNDY := Color("#681f29")
 var _controller: Node
 var _ball: Node3D
 var _is_open: bool = false
+var _tree_was_paused_before_menu: bool = false
 var _current_index: int = 0
 var _selected_index: int = 0
 
@@ -119,9 +120,11 @@ func _open_menu() -> void:
 		return
 
 	_selected_index = _current_index
+	_tree_was_paused_before_menu = get_tree().paused
 	_is_open = true
 	_build_overlay()
 	_controller.call("set_ball_selection_mode", true)
+	get_tree().paused = true
 	_update_selection_display()
 	print("BALL SELECTION OPENED")
 
@@ -132,6 +135,8 @@ func _close_menu() -> void:
 
 	_is_open = false
 	_controller.call("set_ball_selection_mode", false)
+	get_tree().paused = _tree_was_paused_before_menu
+	_tree_was_paused_before_menu = false
 
 	if _overlay != null and is_instance_valid(_overlay):
 		_overlay.queue_free()

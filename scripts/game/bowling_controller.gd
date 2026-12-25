@@ -166,7 +166,7 @@ func _process(delta: float) -> void:
 			print("DSU CONNECTION TIMEOUT")
 			controller_disconnected.emit()
 
-	if not connected or get_tree().paused:
+	if not connected or (get_tree().paused and not ball_selection_active):
 		return
 
 	controller_data_updated.emit(latest_data)
