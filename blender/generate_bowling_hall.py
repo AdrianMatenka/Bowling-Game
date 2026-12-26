@@ -61,7 +61,7 @@ ROOM_HEIGHT = 5.2
 
 # The facade is behind the complete four-row pin formation, at the end of the lane.
 # Openings are visibly taller than the pins, leaving 20 cm of clear space above them.
-BACK_WALL_FACE_Y = -8.90
+BACK_WALL_FACE_Y = -7.70
 PIN_RUNOUT_END_Y = -10.20
 PINSETTER_REAR_Y = -12.48
 PIN_HEIGHT_M = 15.0 * 0.0254
@@ -1650,7 +1650,7 @@ def main():
 
     # Thin partitions continue the lane separators through the rear facade
     # and into the individual pinsetter recesses.
-    partition_start_y = BACK_WALL_FACE_Y + 0.125
+    partition_start_y = BACK_WALL_FACE_Y - 0.125
     partition_end_y = PINSETTER_REAR_Y + 0.10
     partition_length = partition_start_y - partition_end_y
     partition_center_y = (partition_start_y + partition_end_y) * 0.5
