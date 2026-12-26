@@ -36,7 +36,12 @@ ROOM_WIDTH = 12.6 + LANE_PITCH
 ROOM_CENTER_X = LANE_PITCH / 2
 ROOM_LEFT_X = ROOM_CENTER_X - ROOM_WIDTH / 2
 ROOM_RIGHT_X = ROOM_CENTER_X + ROOM_WIDTH / 2
-ROOM_LENGTH = 29.0
+# Extend only the lounge/front side of the hall. The rear wall remains at Y=-14.5 m.
+ROOM_FRONT_EXTENSION = 4.5
+ROOM_LENGTH = 29.0 + ROOM_FRONT_EXTENSION
+ROOM_CENTER_Y = ROOM_FRONT_EXTENSION / 2
+ROOM_BACK_Y = ROOM_CENTER_Y - ROOM_LENGTH / 2
+ROOM_FRONT_Y = ROOM_CENTER_Y + ROOM_LENGTH / 2
 ROOM_HEIGHT = 5.2
 CENTER_LANE = 3
 
@@ -1052,6 +1057,164 @@ def make_ball_rack(x, y, metal, dark, ball_mats):
         )
 
 
+def make_lounge_sofa(x, y, seat_count, station_index, leather, seat_leather, dark,
+                     metal, warm_trim, underglow):
+    """Create a premium cognac-leather lounge sofa, one or two seats wide."""
+    prefix = "Lounge_Sofa_%02d" % station_index
+    width = 1.18 if seat_count == 1 else 1.88
+    depth = 1.00
+
+    # Low, floating-looking plinth with a fine metal reveal.
+    cube(prefix + "_Plinth", (x, y, 0.115), (width, depth, 0.23), dark, 0.075)
+    cube(prefix + "_Plinth_Trim", (x, y - 0.005, 0.224), (width - 0.08, depth - 0.06, 0.025), warm_trim, 0.012)
+    cube(prefix + "_Seat_Deck", (x, y - 0.045, 0.285), (width - 0.13, 0.79, 0.15), leather, 0.055)
+
+    # Individual seat cushions keep the double sofa readable as two real places.
+    inside_width = width - 0.42
+    cushion_width = (inside_width - (seat_count - 1) * 0.035) / seat_count
+    for seat in range(seat_count):
+        seat_x = x + (seat - (seat_count - 1) / 2) * (cushion_width + 0.035)
+        cube(
+            prefix + "_Seat_Cushion_%02d" % (seat + 1),
+            (seat_x, y - 0.105, 0.405),
+            (cushion_width, 0.65, 0.20),
+            seat_leather,
+            0.075,
+        )
+
+    # A softly rounded back shell and separate padded panels.
+    back_shell = cube(
+        prefix + "_Back_Shell",
+        (x, y + 0.365, 0.775),
+        (width - 0.12, 0.22, 0.91),
+        leather,
+        0.085,
+    )
+    back_shell.rotation_euler[0] = math.radians(-7.0)
+
+    for seat in range(seat_count):
+        seat_x = x + (seat - (seat_count - 1) / 2) * (cushion_width + 0.035)
+        back_pad = cube(
+            prefix + "_Back_Cushion_%02d" % (seat + 1),
+            (seat_x, y + 0.235, 0.80),
+            (cushion_width - 0.025, 0.17, 0.66),
+            seat_leather,
+            0.075,
+        )
+        back_pad.rotation_euler[0] = math.radians(-7.0)
+
+        # Fine vertical stitch line between the back and lower lumbar zones.
+        cube(
+            prefix + "_Back_Stitch_%02d" % (seat + 1),
+            (seat_x, y + 0.145, 0.69),
+            (cushion_width - 0.13, 0.012, 0.012),
+            warm_trim,
+            0.004,
+        )
+
+    # Broad, rounded arms; the inside faces sit just outside the seat cushions.
+    for side in (-1, 1):
+        arm_x = x + side * (width / 2 - 0.13)
+        cube(
+            prefix + "_Armrest",
+            (arm_x, y - 0.025, 0.535),
+            (0.24, 0.83, 0.34),
+            leather,
+            0.095,
+        )
+        cube(
+            prefix + "_Armrest_Top_Inlay",
+            (arm_x, y - 0.035, 0.708),
+            (0.13, 0.62, 0.012),
+            warm_trim,
+            0.006,
+        )
+
+    # Four short satin-metal feet and a discreet warm light under the front lip.
+    for side_x in (-1, 1):
+        for side_y in (-1, 1):
+            foot_x = x + side_x * (width / 2 - 0.17)
+            foot_y = y + side_y * 0.36
+            cylinder_between(
+                prefix + "_Foot",
+                (foot_x, foot_y, 0.025),
+                (foot_x, foot_y, 0.14),
+                0.032,
+                metal,
+                vertices=20,
+            )
+    cube(
+        prefix + "_Underseat_Warm_Light",
+        (x, y - 0.505, 0.045),
+        (width - 0.34, 0.012, 0.012),
+        underglow,
+        0.004,
+    )
+
+
+def make_lounge_table(x, y, station_index, diameter, tabletop, dark, metal, warm_trim):
+    """Create a low round coffee table with a metal pedestal and finished rim."""
+    prefix = "Lounge_Table_%02d" % station_index
+    radius = diameter / 2
+
+    # Wide weighted foot and a single central pedestal.
+    bpy.ops.mesh.primitive_cylinder_add(
+        vertices=48,
+        radius=0.17 if diameter < 0.65 else 0.19,
+        depth=0.045,
+        location=(x, y, 0.035),
+    )
+    foot = bpy.context.object
+    foot.name = prefix + "_Pedestal_Foot"
+    foot.data.materials.append(dark)
+    bevel = foot.modifiers.new("Soft foot edge", "BEVEL")
+    bevel.width = 0.012
+    bevel.segments = 3
+    bpy.context.view_layer.objects.active = foot
+    bpy.ops.object.modifier_apply(modifier=bevel.name)
+
+    cylinder_between(
+        prefix + "_Pedestal",
+        (x, y, 0.055),
+        (x, y, 0.385),
+        0.043,
+        metal,
+        vertices=32,
+    )
+    cube(prefix + "_Undertop_Mount", (x, y, 0.385), (0.25, 0.25, 0.045), dark, 0.025)
+
+    bpy.ops.mesh.primitive_cylinder_add(
+        vertices=64,
+        radius=radius,
+        depth=0.065,
+        location=(x, y, 0.425),
+    )
+    top = bpy.context.object
+    top.name = prefix + "_Walnut_Top"
+    top.data.materials.append(tabletop)
+    bevel = top.modifiers.new("Rounded tabletop edge", "BEVEL")
+    bevel.width = 0.018
+    bevel.segments = 4
+    bpy.context.view_layer.objects.active = top
+    bpy.ops.object.modifier_apply(modifier=bevel.name)
+    for polygon in top.data.polygons:
+        polygon.use_smooth = True
+
+    bpy.ops.mesh.primitive_torus_add(
+        major_segments=64,
+        minor_segments=12,
+        location=(x, y, 0.428),
+        major_radius=radius - 0.015,
+        minor_radius=0.009,
+    )
+    rim = bpy.context.object
+    rim.name = prefix + "_Metal_Rim"
+    rim.data.materials.append(warm_trim)
+    for polygon in rim.data.polygons:
+        polygon.use_smooth = True
+
+
+
 def make_pinsetter_recess(x, lane_number, frame_mat, dark_mat, glow_mat):
     """A real-looking recessed pinsetter bay instead of a solid blocking wall."""
     width = 1.34
@@ -1224,17 +1387,37 @@ def main():
     for ball_mat in ball_mats:
         add_coat(ball_mat, 0.42, 0.12)
 
+    # Premium lounge furniture: cognac leather, smoked walnut and subtle warm metal.
+    lounge_leather = material("Lounge | cognac leather", (0.30, 0.105, 0.045), 0.42, 0.02)
+    add_coat(lounge_leather, 0.16, 0.34)
+    lounge_seat_leather = material("Lounge | caramel seat leather", (0.43, 0.19, 0.085), 0.34, 0.02)
+    add_coat(lounge_seat_leather, 0.20, 0.30)
+    lounge_walnut = material("Lounge | smoked walnut", (0.095, 0.040, 0.020), 0.30, 0.08)
+    add_wood_grain(
+        lounge_walnut,
+        ((0.055, 0.022, 0.012), (0.085, 0.035, 0.018), (0.13, 0.060, 0.028)),
+        (0.28, 0.36),
+    )
+    lounge_trim = material("Lounge | warm brushed bronze", (0.34, 0.19, 0.085), 0.28, 0.72)
+    lounge_underglow = material(
+        "Lounge | soft amber underglow",
+        (0.34, 0.12, 0.025),
+        0.3,
+        0.0,
+        (0.95, 0.26, 0.045),
+        0.65,
+    )
+
     # Architectural shell.
-    cube("Hall_Floor", (ROOM_CENTER_X, 0, -0.22), (ROOM_WIDTH, ROOM_LENGTH, 0.42), floor, 0.08)
-    cube("Hall_Ceiling", (ROOM_CENTER_X, 0, ROOM_HEIGHT), (ROOM_WIDTH, ROOM_LENGTH, 0.32), ceiling, 0.06)
-    cube("Back_Wall", (ROOM_CENTER_X, -ROOM_LENGTH / 2, ROOM_HEIGHT / 2), (ROOM_WIDTH, 0.25, ROOM_HEIGHT), wall, 0.04)
-    cube("Left_Wall", (ROOM_LEFT_X, 0, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), wall, 0.04)
-    cube("Right_Wall", (ROOM_RIGHT_X, 0, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), wall, 0.04)
-    # Close the previously open front side of the hall. The existing lintel remains
-    # as a separate top beam, while the wall meets it without overlapping geometry.
-    cube("Front_Wall", (ROOM_CENTER_X, ROOM_LENGTH / 2, (ROOM_HEIGHT - 0.7) / 2),
+    cube("Hall_Floor", (ROOM_CENTER_X, ROOM_CENTER_Y, -0.22), (ROOM_WIDTH, ROOM_LENGTH, 0.42), floor, 0.08)
+    cube("Hall_Ceiling", (ROOM_CENTER_X, ROOM_CENTER_Y, ROOM_HEIGHT), (ROOM_WIDTH, ROOM_LENGTH, 0.32), ceiling, 0.06)
+    cube("Back_Wall", (ROOM_CENTER_X, ROOM_BACK_Y, ROOM_HEIGHT / 2), (ROOM_WIDTH, 0.25, ROOM_HEIGHT), wall, 0.04)
+    cube("Left_Wall", (ROOM_LEFT_X, ROOM_CENTER_Y, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), wall, 0.04)
+    cube("Right_Wall", (ROOM_RIGHT_X, ROOM_CENTER_Y, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), wall, 0.04)
+    # The front wall moves out with the extended lounge floor; the original rear wall is fixed.
+    cube("Front_Wall", (ROOM_CENTER_X, ROOM_FRONT_Y, (ROOM_HEIGHT - 0.7) / 2),
          (ROOM_WIDTH, 0.25, ROOM_HEIGHT - 0.7), wall, 0.04)
-    cube("Front_Wall_Lintel", (ROOM_CENTER_X, ROOM_LENGTH / 2, ROOM_HEIGHT - 0.35), (ROOM_WIDTH, 0.25, 0.7), wall, 0.04)
+    cube("Front_Wall_Lintel", (ROOM_CENTER_X, ROOM_FRONT_Y, ROOM_HEIGHT - 0.35), (ROOM_WIDTH, 0.25, 0.7), wall, 0.04)
 
     # Eight fixed lanes, plus one continuous, flat wooden approach zone.
     # The original seven lane positions stay fixed; the eighth is added on +X.
@@ -1285,6 +1468,36 @@ def main():
         if i % 2 == 0:
             make_ball_rack(x + 0.78, 12.35, metal, dark, ball_mats)
 
+    # Four lounge groups directly behind the ball returns.
+    # The two outer stations are single-seat sofas; the two central stations are two-seaters.
+    return_centers = [lane_centers[i] + 0.78 for i in range(0, LANE_COUNT, 2)]
+    lounge_sofa_y = 17.05
+    lounge_table_y = 15.35
+    for station_index, lounge_x in enumerate(return_centers, start=1):
+        seat_count = 1 if station_index in (1, 4) else 2
+        make_lounge_table(
+            lounge_x,
+            lounge_table_y,
+            station_index,
+            0.58 if seat_count == 1 else 0.70,
+            lounge_walnut,
+            dark,
+            metal,
+            lounge_trim,
+        )
+        make_lounge_sofa(
+            lounge_x,
+            lounge_sofa_y,
+            seat_count,
+            station_index,
+            lounge_leather,
+            lounge_seat_leather,
+            dark,
+            metal,
+            lounge_trim,
+            lounge_underglow,
+        )
+
 
     # Ball collection pit behind the pin decks: recessed dark trough and return machinery.
     cube("Ball_Pit_Recess", (ROOM_CENTER_X, -11.15, -0.02), (10.4 + LANE_PITCH, 2.35, 0.16), dark, 0.06)
@@ -1322,9 +1535,9 @@ def main():
         wall_center_x = ROOM_LEFT_X if side < 0 else ROOM_RIGHT_X
         inward = 1 if side < 0 else -1
         wall_x = wall_center_x + inward * 0.245
-        cube("Sidewall_Lower_LED_Trim", (wall_x, 0.0, 0.82), (0.035, 26.8, 0.035), cyan, 0.012)
-        cube("Sidewall_Upper_LED_Trim", (wall_x, 0.0, 4.55), (0.035, 26.8, 0.035), pink, 0.012)
-        cube("Sidewall_Dark_Wainscot", (wall_center_x + inward * 0.28, 0.0, 0.48), (0.055, 27.1, 0.72), dark, 0.018)
+        cube("Sidewall_Lower_LED_Trim", (wall_x, ROOM_CENTER_Y, 0.82), (0.035, ROOM_LENGTH - 1.0, 0.035), cyan, 0.012)
+        cube("Sidewall_Upper_LED_Trim", (wall_x, ROOM_CENTER_Y, 4.55), (0.035, ROOM_LENGTH - 1.0, 0.035), pink, 0.012)
+        cube("Sidewall_Dark_Wainscot", (wall_center_x + inward * 0.28, ROOM_CENTER_Y, 0.48), (0.055, ROOM_LENGTH - 1.0, 0.72), dark, 0.018)
         # Narrow warm-metal slats add texture between the framed posters.
         for slat_y in (-5.0, 1.5, 8.0, 13.0):
             for offset in (-0.34, -0.17, 0.0, 0.17, 0.34):
@@ -1340,7 +1553,7 @@ def main():
     # Recessed ceiling light housings are geometry only; real lighting is added in Godot.
     diffuser = material("Lighting | frosted opal diffuser", (0.78, 0.82, 0.84), 0.28, 0.0,
                         (0.72, 0.82, 1.0), 1.2)
-    for y in (-9.0, -4.0, 1.0, 6.0, 11.0):
+    for y in (-9.0, -4.0, 1.0, 6.0, 11.0, 16.5):
         for x in (-4.2, -1.4, 1.4, 4.2, 6.0):
             cube("Ceiling_Light_Housing", (x, y, 5.015), (1.15, 0.62, 0.045), metal, 0.035)
             cube("Ceiling_Light_Diffuser", (x, y, 4.985), (1.02, 0.49, 0.018), diffuser, 0.025)
