@@ -1124,7 +1124,7 @@ def make_lounge_sofa(x, y, side, station_index, leather, seat_leather,
     # The L return is at the wall-side end of the main sofa and turns inward.
     # It creates a proper corner sectional instead of a straight bench.
     return_center_x = x + inward * 0.145
-    return_center_y = y + 0.775
+    return_center_y = y + 1.05
     return_width_x = 1.34
     return_depth_y = 0.90
     cube(
@@ -1244,14 +1244,14 @@ def make_lounge_table(x, y, station_index, tabletop, dark, metal, warm_trim):
     cube(
         prefix + "_Undertop_Frame",
         (x, y, 0.475),
-        (0.78, 0.94, 0.055),
+        (0.72, 0.88, 0.055),
         dark,
         0.025,
     )
     cube(
         prefix + "_Walnut_Top",
         (x, y, 0.535),
-        (0.92, 1.12, 0.075),
+        (0.84, 1.05, 0.075),
         tabletop,
         0.055,
     )
@@ -1525,7 +1525,7 @@ def main():
     # The open end of every group points toward the bowling lanes.
     return_centers = [lane_centers[i] + 0.78 for i in range(0, LANE_COUNT, 2)]
     lounge_sofa_y = 16.10
-    lounge_sofa_x_offset = 0.84
+    lounge_sofa_x_offset = 0.92
     lounge_table_y = 16.05
     for station_index, lounge_x in enumerate(return_centers, start=1):
         make_lounge_sofa(
