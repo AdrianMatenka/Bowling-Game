@@ -32,8 +32,7 @@ LANE_LENGTH = 18.0
 APPROACH_LENGTH = 4.5
 CENTER_LANE = 3
 
-# Keep only a narrow 10 cm service clearance between the outside gutter lips
-# and the inside face of each side wall. All wall-mounted details use these limits.
+# Side walls meet the outer gutter lips directly, with zero horizontal clearance.
 ROOM_CENTER_X = LANE_PITCH / 2
 LANE_CENTER_MIN_X = -CENTER_LANE * LANE_PITCH
 LANE_CENTER_MAX_X = (LANE_COUNT - 1 - CENTER_LANE) * LANE_PITCH
@@ -42,7 +41,7 @@ LANE_GUTTER_HALF_SPAN = (
     + LANE_WIDTH * 0.5
     + GUTTER_WIDTH
 )
-ROOM_SIDE_CLEARANCE = 0.35
+ROOM_SIDE_CLEARANCE = 0.0
 ROOM_WALL_THICKNESS = 0.25
 ROOM_WIDTH = 2 * (
     LANE_GUTTER_HALF_SPAN
