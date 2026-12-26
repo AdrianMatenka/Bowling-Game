@@ -1958,10 +1958,10 @@ def main():
     rear_wall_center_y = BACK_WALL_FACE_Y - 0.125
     # Solid masonry above the openings and a low plinth below the lane deck.
     # This leaves only a pin-height slot for each lane, not a full-height doorway.
-    upper_wall_height = ROOM_HEIGHT - PINSETTER_BAY_TOP_Z
+    upper_wall_height = ROOM_HEIGHT - PINSETTER_OPENING_TOP_Z
     cube(
         "Back_Wall_Upper",
-        (ROOM_CENTER_X, rear_wall_center_y, PINSETTER_BAY_TOP_Z + upper_wall_height * 0.5),
+        (ROOM_CENTER_X, rear_wall_center_y, PINSETTER_OPENING_TOP_Z + upper_wall_height * 0.5),
         (ROOM_WIDTH, 0.25, upper_wall_height),
         brick,
         0.035,
