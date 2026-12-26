@@ -1057,193 +1057,211 @@ def make_ball_rack(x, y, metal, dark, ball_mats):
         )
 
 
-def make_lounge_sofa(x, y, facing, station_index, leather, seat_leather,
+def make_lounge_sofa(x, y, side, station_index, leather, seat_leather,
                      dark, metal, warm_trim, underglow):
-    """Create a broad, two-seat premium sofa. facing points toward the shared table."""
+    """Create one large L-shaped two-seat sectional facing the centre of its lounge group."""
     prefix = "Lounge_Sofa_%02d_%s" % (
         station_index,
-        "LaneSide" if facing > 0 else "WallSide",
+        "Left" if side < 0 else "Right",
     )
-    width = 2.34
-    depth = 1.00
-    back_y = y - facing * 0.34
-    pad_y = back_y + facing * 0.155
+    # side=-1 means the left-hand sofa; its seating faces +X.
+    # side=+1 means the right-hand sofa; its seating faces -X.
+    inward = -side
+    main_depth_x = 0.92
+    main_length_y = 2.42
+    seat_z = 0.64
 
-    # Low, continuous plinth and floating reveal. The floor surface is Z=0.21 m.
-    cube(prefix + "_Plinth", (x, y, 0.305), (width, depth, 0.19), dark, 0.075)
-    cube(prefix + "_Bronze_Reveal", (x, y, 0.405), (width - 0.10, depth - 0.08, 0.025), warm_trim, 0.012)
-    cube(prefix + "_Seat_Deck", (x, y, 0.465), (width - 0.16, 0.88, 0.14), leather, 0.055)
+    # Main two-seat run: its long axis follows the lanes, with the back on the outside.
+    cube(prefix + "_Main_Plinth", (x, y, 0.305), (main_depth_x, main_length_y, 0.19), dark, 0.075)
+    cube(prefix + "_Main_Bronze_Reveal", (x, y, 0.405), (main_depth_x - 0.08, main_length_y - 0.08, 0.025), warm_trim, 0.012)
+    cube(prefix + "_Main_Seat_Deck", (x + inward * 0.035, y, 0.475), (main_depth_x - 0.13, main_length_y - 0.18, 0.14), leather, 0.055)
 
-    # Two generous, separate seat cushions create a proper double sofa.
-    cushion_centers = (x - 0.475, x + 0.475)
-    for seat_index, seat_x in enumerate(cushion_centers, start=1):
+    # Two wide cushions on the long section.
+    for index, offset_y in enumerate((-0.57, 0.57), start=1):
         cube(
-            prefix + "_Seat_Cushion_%02d" % seat_index,
-            (seat_x, y + facing * 0.045, 0.615),
-            (0.93, 0.78, 0.22),
+            prefix + "_Main_Seat_Cushion_%02d" % index,
+            (x + inward * 0.075, y + offset_y, seat_z),
+            (0.72, 1.02, 0.22),
             seat_leather,
             0.095,
         )
-        # Small tailored seam across the front edge of each cushion.
         cube(
-            prefix + "_Seat_Front_Seam_%02d" % seat_index,
-            (seat_x, y + facing * 0.445, 0.615),
-            (0.70, 0.010, 0.009),
+            prefix + "_Main_Cushion_Seam_%02d" % index,
+            (x + inward * 0.075, y + offset_y - 0.46, seat_z),
+            (0.54, 0.010, 0.009),
             warm_trim,
             0.004,
         )
 
-    # Broad, gently reclined back shell. It runs behind both seats as one sofa,
-    # rather than making two separate armchairs.
-    back_shell = cube(
-        prefix + "_Back_Shell",
-        (x, back_y, 0.955),
-        (width - 0.18, 0.28, 0.88),
+    # Long outer backrest. Its visible padded face looks inward, toward the table.
+    back_x = x + side * 0.355
+    cube(
+        prefix + "_Main_Back_Shell",
+        (back_x, y, 0.965),
+        (0.25, main_length_y - 0.10, 0.83),
         leather,
-        0.13,
+        0.105,
     )
-    back_shell.rotation_euler[0] = math.radians(-facing * 6.0)
-
-    # Two large padded back sections with restrained upholstery tufting.
-    for seat_index, seat_x in enumerate(cushion_centers, start=1):
-        back_pad = cube(
-            prefix + "_Back_Cushion_%02d" % seat_index,
-            (seat_x, pad_y, 0.985),
-            (0.94, 0.16, 0.70),
+    for index, offset_y in enumerate((-0.57, 0.57), start=1):
+        cube(
+            prefix + "_Main_Back_Pad_%02d" % index,
+            (x + side * 0.205, y + offset_y, 0.98),
+            (0.14, 1.05, 0.65),
             seat_leather,
-            0.085,
+            0.075,
         )
-        back_pad.rotation_euler[0] = math.radians(-facing * 6.0)
-
-        for button_x in (-0.23, 0.23):
-            for button_z in (0.82, 1.08):
+        for button_y in (offset_y - 0.20, offset_y + 0.20):
+            for button_z in (0.84, 1.08):
                 sphere(
-                    prefix + "_Upholstery_Button",
-                    (seat_x + button_x, pad_y + facing * 0.086, button_z),
-                    0.018,
+                    prefix + "_Tuft_Button",
+                    (x + inward * 0.287, y + button_y, button_z),
+                    0.016,
                     leather,
                     12,
                     8,
                 )
 
-    # Thick, low upholstered arms. These are integrated into the sofa body,
-    # not tall individual-chair arms.
-    for side in (-1, 1):
-        arm_x = x + side * (width / 2 - 0.16)
-        cube(
-            prefix + "_Armrest",
-            (arm_x, y, 0.735),
-            (0.30, 0.88, 0.39),
-            leather,
-            0.13,
-        )
-        cube(
-            prefix + "_Armrest_Pad",
-            (arm_x, y, 0.936),
-            (0.25, 0.78, 0.055),
-            seat_leather,
-            0.025,
-        )
+    # The L return is at the wall-side end of the main sofa and turns inward.
+    # It creates a proper corner sectional instead of a straight bench.
+    return_center_x = x + inward * 0.145
+    return_center_y = y + 0.775
+    return_width_x = 1.34
+    return_depth_y = 0.90
+    cube(
+        prefix + "_Return_Plinth",
+        (return_center_x, return_center_y, 0.305),
+        (return_width_x, return_depth_y, 0.19),
+        dark,
+        0.075,
+    )
+    cube(
+        prefix + "_Return_Bronze_Reveal",
+        (return_center_x, return_center_y, 0.405),
+        (return_width_x - 0.08, return_depth_y - 0.08, 0.025),
+        warm_trim,
+        0.012,
+    )
+    cube(
+        prefix + "_Return_Seat_Deck",
+        (return_center_x, return_center_y - 0.025, 0.475),
+        (return_width_x - 0.15, return_depth_y - 0.14, 0.14),
+        leather,
+        0.055,
+    )
+    cube(
+        prefix + "_Return_Seat_Cushion",
+        (return_center_x, return_center_y - 0.045, seat_z),
+        (return_width_x - 0.28, return_depth_y - 0.25, 0.22),
+        seat_leather,
+        0.095,
+    )
 
-    # Four short dark-metal feet, visible just below the plinth.
-    for side_x in (-1, 1):
-        for side_y in (-1, 1):
-            foot_x = x + side_x * (width / 2 - 0.25)
-            foot_y = y + side_y * 0.36
-            cylinder_between(
-                prefix + "_Foot",
-                (foot_x, foot_y, 0.215),
-                (foot_x, foot_y, 0.265),
-                0.038,
-                metal,
-                vertices=24,
-            )
+    # Return backrest closes the outside edge of the L; its cushioned face points toward the open lounge.
+    cube(
+        prefix + "_Return_Back_Shell",
+        (return_center_x, return_center_y + 0.355, 0.92),
+        (return_width_x - 0.08, 0.23, 0.75),
+        leather,
+        0.105,
+    )
+    cube(
+        prefix + "_Return_Back_Pad",
+        (return_center_x, return_center_y + 0.205, 0.94),
+        (return_width_x - 0.22, 0.13, 0.58),
+        seat_leather,
+        0.075,
+    )
 
-    # A narrow, warm light line gives the plinth a subtle premium detail.
+    # Upholstered outer arm at the lane-facing end of the long run.
+    cube(
+        prefix + "_Front_Armrest",
+        (x, y - 1.10, 0.735),
+        (0.92, 0.27, 0.38),
+        leather,
+        0.105,
+    )
+    cube(
+        prefix + "_Front_Armrest_Pad",
+        (x, y - 1.10, 0.935),
+        (0.82, 0.22, 0.055),
+        seat_leather,
+        0.025,
+    )
+
+    # Small tailored seam and a restrained warm strip under the sofa base.
+    cube(
+        prefix + "_Return_Front_Seam",
+        (return_center_x, return_center_y - 0.49, seat_z),
+        (return_width_x - 0.40, 0.010, 0.009),
+        warm_trim,
+        0.004,
+    )
     cube(
         prefix + "_Underseat_Warm_Light",
-        (x, y - facing * 0.492, 0.232),
-        (width - 0.45, 0.012, 0.012),
+        (x + side * 0.47, y, 0.232),
+        (0.012, main_length_y - 0.50, 0.012),
         underglow,
         0.004,
     )
 
+    # Four short metal feet keep both legs of the sectional grounded.
+    for foot_y in (-0.92, 0.92):
+        cylinder_between(
+            prefix + "_Main_Foot",
+            (x + side * 0.30, y + foot_y, 0.215),
+            (x + side * 0.30, y + foot_y, 0.265),
+            0.034,
+            metal,
+            vertices=24,
+        )
+    for foot_x in (-0.43, 0.43):
+        cylinder_between(
+            prefix + "_Return_Foot",
+            (return_center_x + foot_x, return_center_y + 0.30, 0.215),
+            (return_center_x + foot_x, return_center_y + 0.30, 0.265),
+            0.034,
+            metal,
+            vertices=24,
+        )
 
-def make_lounge_table(x, y, station_index, diameter, tabletop, dark, metal, warm_trim):
-    """Create a shared round walnut coffee table at the centre of each sofa pair."""
+
+def make_lounge_table(x, y, station_index, tabletop, dark, metal, warm_trim):
+    """Create a low rectangular coffee table centred between the two L-shaped sofas."""
     prefix = "Lounge_Table_%02d" % station_index
-    radius = diameter / 2
 
-    # Broad weighted base, a single pedestal, and a table height around 0.55 m.
-    bpy.ops.mesh.primitive_cylinder_add(
-        vertices=64,
-        radius=0.19,
-        depth=0.05,
-        location=(x, y, 0.235),
-    )
-    foot = bpy.context.object
-    foot.name = prefix + "_Pedestal_Foot"
-    foot.data.materials.append(dark)
-    bevel = foot.modifiers.new("Soft foot edge", "BEVEL")
-    bevel.width = 0.014
-    bevel.segments = 4
-    bpy.context.view_layer.objects.active = foot
-    bpy.ops.object.modifier_apply(modifier=bevel.name)
-    for polygon in foot.data.polygons:
-        polygon.use_smooth = True
+    # Four slim metal legs with a discreet dark stretcher frame.
+    for sx in (-0.30, 0.30):
+        for sy in (-0.37, 0.37):
+            cylinder_between(
+                prefix + "_Leg",
+                (x + sx, y + sy, 0.235),
+                (x + sx * 0.88, y + sy * 0.88, 0.475),
+                0.026,
+                metal,
+                vertices=24,
+            )
 
-    cylinder_between(
-        prefix + "_Pedestal",
-        (x, y, 0.26),
-        (x, y, 0.49),
-        0.052,
-        metal,
-        vertices=40,
+    cube(
+        prefix + "_Undertop_Frame",
+        (x, y, 0.475),
+        (0.78, 0.94, 0.055),
+        dark,
+        0.025,
     )
-    bpy.ops.mesh.primitive_cylinder_add(
-        vertices=64,
-        radius=radius * 0.43,
-        depth=0.045,
-        location=(x, y, 0.49),
+    cube(
+        prefix + "_Walnut_Top",
+        (x, y, 0.535),
+        (0.92, 1.12, 0.075),
+        tabletop,
+        0.055,
     )
-    mount = bpy.context.object
-    mount.name = prefix + "_Undertop_Mount"
-    mount.data.materials.append(dark)
-    bevel = mount.modifiers.new("Mount edge", "BEVEL")
-    bevel.width = 0.012
-    bevel.segments = 3
-    bpy.context.view_layer.objects.active = mount
-    bpy.ops.object.modifier_apply(modifier=bevel.name)
-
-    bpy.ops.mesh.primitive_cylinder_add(
-        vertices=96,
-        radius=radius,
-        depth=0.075,
-        location=(x, y, 0.535),
+    cube(
+        prefix + "_Bronze_Inlay",
+        (x, y, 0.575),
+        (0.78, 0.96, 0.008),
+        warm_trim,
+        0.025,
     )
-    top = bpy.context.object
-    top.name = prefix + "_Walnut_Top"
-    top.data.materials.append(tabletop)
-    bevel = top.modifiers.new("Rounded walnut tabletop edge", "BEVEL")
-    bevel.width = 0.025
-    bevel.segments = 5
-    bpy.context.view_layer.objects.active = top
-    bpy.ops.object.modifier_apply(modifier=bevel.name)
-    for polygon in top.data.polygons:
-        polygon.use_smooth = True
-
-    bpy.ops.mesh.primitive_torus_add(
-        major_segments=96,
-        minor_segments=12,
-        location=(x, y, 0.537),
-        major_radius=radius - 0.018,
-        minor_radius=0.010,
-    )
-    rim = bpy.context.object
-    rim.name = prefix + "_Bronze_Rim"
-    rim.data.materials.append(warm_trim)
-    for polygon in rim.data.polygons:
-        polygon.use_smooth = True
 
 
 def make_pinsetter_recess(x, lane_number, frame_mat, dark_mat, glow_mat):
@@ -1502,18 +1520,18 @@ def main():
         if i % 2 == 0:
             make_ball_rack(x + 0.78, 12.35, metal, dark, ball_mats)
 
-    # Four complete premium lounge groups behind the ball returns.
-    # Every group has two broad two-seat sofas facing one another, with one round
-    # walnut coffee table exactly in the centre. All four groups are identical.
+    # Four mirrored lounge groups behind the ball returns.
+    # Each group has a left and right L-shaped sofa facing inward toward a shared table.
+    # The open end of every group points toward the bowling lanes.
     return_centers = [lane_centers[i] + 0.78 for i in range(0, LANE_COUNT, 2)]
-    lounge_lane_side_sofa_y = 14.80
-    lounge_wall_side_sofa_y = 17.55
-    lounge_table_y = (lounge_lane_side_sofa_y + lounge_wall_side_sofa_y) * 0.5
+    lounge_sofa_y = 16.10
+    lounge_sofa_x_offset = 0.84
+    lounge_table_y = 16.05
     for station_index, lounge_x in enumerate(return_centers, start=1):
         make_lounge_sofa(
-            lounge_x,
-            lounge_lane_side_sofa_y,
-            1,
+            lounge_x - lounge_sofa_x_offset,
+            lounge_sofa_y,
+            -1,
             station_index,
             lounge_leather,
             lounge_seat_leather,
@@ -1526,16 +1544,15 @@ def main():
             lounge_x,
             lounge_table_y,
             station_index,
-            0.82,
             lounge_walnut,
             dark,
             metal,
             lounge_trim,
         )
         make_lounge_sofa(
-            lounge_x,
-            lounge_wall_side_sofa_y,
-            -1,
+            lounge_x + lounge_sofa_x_offset,
+            lounge_sofa_y,
+            1,
             station_index,
             lounge_leather,
             lounge_seat_leather,
