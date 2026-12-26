@@ -1523,12 +1523,14 @@ def make_classic_wall_poster(side, y, heading, subtitle, frame_mat, paper_mat, b
     for z_offset in (-0.64, 0.64):
         cube("Classic_Poster_Brass_Rule", (text_x, y, z + z_offset),
              (0.012, 1.20, 0.025), brass_mat, 0.006)
-    make_wall_text(heading, (text_x + side * 0.012, y, z + 0.24),
-                   (0, side, 0), (side, 0, 0), 0.19, ink_mat, "Classic_Poster_Heading")
+    # Keep poster typography inside the narrow frame: two short lines, no overhang.
+    wrapped_heading = heading.replace(" ", "\\n", 1)
+    make_wall_text(wrapped_heading, (text_x + side * 0.012, y, z + 0.34),
+                   (0, side, 0), (side, 0, 0), 0.115, ink_mat, "Classic_Poster_Heading")
     sphere("Classic_Poster_Bowling_Ball_Icon",
-           (text_x + side * 0.018, y, z - 0.12), 0.095, frame_mat)
-    make_wall_text(subtitle, (text_x + side * 0.014, y, z - 0.48),
-                   (0, side, 0), (side, 0, 0), 0.075, ink_mat, "Classic_Poster_Subtitle")
+           (text_x + side * 0.018, y, z - 0.10), 0.082, frame_mat)
+    make_wall_text(subtitle, (text_x + side * 0.014, y, z - 0.49),
+                   (0, side, 0), (side, 0, 0), 0.058, ink_mat, "Classic_Poster_Subtitle")
 
 
 def make_classic_trophy_case(side, y, walnut_mat, brass_mat, trophy_mat):
@@ -1536,16 +1538,16 @@ def make_classic_trophy_case(side, y, walnut_mat, brass_mat, trophy_mat):
     wall_x = ROOM_LEFT_X if side > 0 else ROOM_RIGHT_X
     cabinet_x = wall_x + side * 0.17
     face_x = wall_x + side * 0.245
-    center_z = 2.72
+    center_z = 2.80
     cube("Classic_Trophy_Case_Back", (cabinet_x, y, center_z),
-         (0.13, 1.92, 1.82), walnut_mat, 0.025)
+         (0.13, 1.92, 2.10), walnut_mat, 0.025)
     for offset in (-0.91, 0.91):
         cube("Classic_Trophy_Case_Side", (face_x, y + offset, center_z),
-             (0.09, 0.09, 1.84), brass_mat, 0.018)
-    for z in (1.82, 3.62):
+             (0.09, 0.09, 2.12), brass_mat, 0.018)
+    for z in (1.78, 3.82):
         cube("Classic_Trophy_Case_Rail", (face_x, y, z),
-             (0.09, 1.90, 0.09), brass_mat, 0.018)
-    for shelf_z in (2.30, 2.88, 3.43):
+             (0.09, 1.90, 0.08), brass_mat, 0.018)
+    for shelf_z in (2.20, 2.76, 3.32):
         cube("Classic_Trophy_Case_Shelf", (face_x - side * 0.025, y, shelf_z),
              (0.16, 1.72, 0.045), brass_mat, 0.012)
         for offset in (-0.48, 0.0, 0.48):
@@ -1622,6 +1624,234 @@ def make_classic_side_wall_decor(walnut_mat, inset_mat, brass_mat, glow_mat,
         for y in (-10.5, -4.5, 2.3, 8.9, 17.0):
             if abs(y - case_y) > 1.7:
                 make_classic_wall_sconce(side, y, brass_mat, glow_mat)
+
+
+def make_backwall_heritage_plaques(center_x, wall_face_y, walnut_mat, inset_mat, brass_mat):
+    """Five restrained bowling-club emblems fill the wall below the lane sign."""
+    plaque_z = 1.78
+    plaque_width = 1.72
+    plaque_height = 0.94
+    front_y = wall_face_y + 0.06
+    for index, offset in enumerate((-4.35, -2.175, 0.0, 2.175, 4.35), start=1):
+        x = center_x + offset
+        cube(
+            "Back_Wall_Heritage_Plaque_Frame_%02d" % index,
+            (x, front_y, plaque_z),
+            (plaque_width, 0.12, plaque_height),
+            walnut_mat,
+            0.025,
+        )
+        cube(
+            "Back_Wall_Heritage_Plaque_Inset_%02d" % index,
+            (x, front_y + 0.073, plaque_z),
+            (plaque_width - 0.15, 0.025, plaque_height - 0.15),
+            inset_mat,
+            0.014,
+        )
+        for z_offset in (-0.34, 0.34):
+            cube(
+                "Back_Wall_Heritage_Plaque_Brass_Rule",
+                (x, front_y + 0.093, plaque_z + z_offset),
+                (plaque_width - 0.36, 0.018, 0.018),
+                brass_mat,
+                0.006,
+            )
+        # Three stylised pins and one ball form a simple repeated bowling crest.
+        icon_y = front_y + 0.115
+        for pin_offset in (-0.22, 0.0, 0.22):
+            cylinder_between(
+                "Back_Wall_Heritage_Pin",
+                (x + pin_offset, icon_y, plaque_z - 0.11),
+                (x + pin_offset, icon_y, plaque_z + 0.12),
+                0.032,
+                brass_mat,
+            )
+            sphere(
+                "Back_Wall_Heritage_Pin_Cap",
+                (x + pin_offset, icon_y, plaque_z + 0.13),
+                0.043,
+                brass_mat,
+            )
+        sphere(
+            "Back_Wall_Heritage_Ball",
+            (x + 0.47, icon_y, plaque_z - 0.02),
+            0.095,
+            walnut_mat,
+        )
+
+    cube(
+        "Back_Wall_Lower_Dado_Rail",
+        (center_x, wall_face_y + 0.035, 1.12),
+        (ROOM_WIDTH - 0.36, 0.065, 0.065),
+        walnut_mat,
+        0.015,
+    )
+    cube(
+        "Back_Wall_Lower_Brass_Inlay",
+        (center_x, wall_face_y + 0.075, 1.18),
+        (ROOM_WIDTH - 0.52, 0.018, 0.018),
+        brass_mat,
+        0.006,
+    )
+
+
+def make_front_lounge_feature_wall(center_x, wall_center_y, room_width,
+                                   walnut_mat, inset_mat, burgundy_mat,
+                                   brass_mat, cream_mat, glow_mat):
+    """A warm focal wall behind the lounge seating, with club signage and joinery."""
+    face_y = wall_center_y - 0.125
+    board_y = face_y - 0.065
+    cube(
+        "Lounge_Back_Wall_Walnut_Wainscot",
+        (center_x, board_y, 0.72),
+        (room_width - 0.30, 0.11, 1.34),
+        walnut_mat,
+        0.025,
+    )
+    for z, height, mat in (
+        (0.15, 0.11, walnut_mat),
+        (0.72, 0.055, brass_mat),
+        (1.32, 0.12, walnut_mat),
+        (1.42, 0.025, brass_mat),
+    ):
+        cube(
+            "Lounge_Back_Wall_Wainscot_Rail",
+            (center_x, face_y - 0.13, z),
+            (room_width - 0.30, 0.035, height),
+            mat,
+            0.010,
+        )
+    for index in range(9):
+        x = center_x - (room_width - 0.9) * 0.5 + index * ((room_width - 0.9) / 8)
+        cube(
+            "Lounge_Back_Wall_Wainscot_Stile",
+            (x, face_y - 0.145, 0.77),
+            (0.065, 0.045, 1.02),
+            walnut_mat,
+            0.014,
+        )
+    for index in range(8):
+        x = center_x - (room_width - 0.9) * 0.5 + (index + 0.5) * ((room_width - 0.9) / 8)
+        cube(
+            "Lounge_Back_Wall_Wainscot_Inset",
+            (x, face_y - 0.151, 0.77),
+            ((room_width - 0.9) / 8 - 0.16, 0.018, 0.76),
+            inset_mat,
+            0.014,
+        )
+
+    # Large framed club sign above the sofas.
+    sign_width = 7.25
+    sign_height = 1.92
+    sign_z = 3.36
+    sign_y = face_y - 0.14
+    cube(
+        "Lounge_Back_Wall_Club_Sign_Frame",
+        (center_x, sign_y, sign_z),
+        (sign_width, 0.18, sign_height),
+        walnut_mat,
+        0.045,
+    )
+    cube(
+        "Lounge_Back_Wall_Club_Sign_Inset",
+        (center_x, sign_y - 0.105, sign_z),
+        (sign_width - 0.30, 0.035, sign_height - 0.28),
+        burgundy_mat,
+        0.025,
+    )
+    text_y = sign_y - 0.13
+    for z in (sign_z - 0.70, sign_z + 0.70):
+        cube(
+            "Lounge_Back_Wall_Club_Sign_Brass_Rule",
+            (center_x, text_y, z),
+            (sign_width - 0.70, 0.018, 0.025),
+            brass_mat,
+            0.006,
+        )
+    make_wall_text(
+        "BOWLING CLUB",
+        (center_x, text_y - 0.018, sign_z + 0.22),
+        (1, 0, 0),
+        (0, -1, 0),
+        0.52,
+        cream_mat,
+        "Lounge_Back_Wall_Club_Title",
+    )
+    make_wall_text(
+        "LEAGUE NIGHTS  •  EST. 1978  •  GOOD TIMES",
+        (center_x, text_y - 0.018, sign_z - 0.43),
+        (1, 0, 0),
+        (0, -1, 0),
+        0.135,
+        cream_mat,
+        "Lounge_Back_Wall_Club_Tagline",
+    )
+
+    # Compact side plaques balance the centrepiece without crowding the wall.
+    for side, title in ((-1, "OPEN\\nBOWLING"), (1, "LEAGUE\\nNIGHTS")):
+        x = center_x + side * 4.78
+        plaque_y = face_y - 0.13
+        cube(
+            "Lounge_Back_Wall_Side_Plaque_Frame",
+            (x, plaque_y, 3.30),
+            (1.35, 0.14, 1.72),
+            walnut_mat,
+            0.035,
+        )
+        cube(
+            "Lounge_Back_Wall_Side_Plaque_Inset",
+            (x, plaque_y - 0.085, 3.30),
+            (1.14, 0.025, 1.51),
+            inset_mat,
+            0.018,
+        )
+        make_wall_text(
+            title,
+            (x, plaque_y - 0.105, 3.52),
+            (1, 0, 0),
+            (0, -1, 0),
+            0.155,
+            cream_mat,
+            "Lounge_Back_Wall_Side_Plaque_Title",
+        )
+        sphere(
+            "Lounge_Back_Wall_Side_Plaque_Ball",
+            (x, plaque_y - 0.13, 3.02),
+            0.085,
+            brass_mat,
+        )
+        make_wall_text(
+            "EST. 1978",
+            (x, plaque_y - 0.105, 2.78),
+            (1, 0, 0),
+            (0, -1, 0),
+            0.075,
+            cream_mat,
+            "Lounge_Back_Wall_Side_Plaque_Footer",
+        )
+
+    # Pair of small brass wall lamps flanking the feature.
+    for x in (center_x - 5.85, center_x + 5.85):
+        cube(
+            "Lounge_Back_Wall_Sconce_Backplate",
+            (x, face_y - 0.10, 3.38),
+            (0.22, 0.055, 0.34),
+            brass_mat,
+            0.018,
+        )
+        cylinder_between(
+            "Lounge_Back_Wall_Sconce_Arm",
+            (x, face_y - 0.13, 3.38),
+            (x, face_y - 0.32, 3.38),
+            0.022,
+            brass_mat,
+        )
+        sphere(
+            "Lounge_Back_Wall_Sconce_Globe",
+            (x, face_y - 0.36, 3.38),
+            0.105,
+            glow_mat,
+        )
 
 
 def main():
@@ -1975,6 +2205,17 @@ def main():
     make_classic_side_wall_decor(
         walnut_panelling, green_inset, brass, warm_glow,
         poster_paper, poster_ink, trophy_gold,
+    )
+
+    # Fill the lower rear-wall field without touching the lane openings.
+    make_backwall_heritage_plaques(
+        ROOM_CENTER_X, BACK_WALL_FACE_Y, walnut_panelling, green_inset, brass,
+    )
+
+    # The lounge-end wall becomes a framed club feature instead of a blank plaster plane.
+    make_front_lounge_feature_wall(
+        ROOM_CENTER_X, ROOM_FRONT_Y, ROOM_WIDTH,
+        walnut_panelling, green_inset, brick, brass, brand_cream, warm_glow,
     )
 
     # Classic brass-and-opal pendants replace the dense grid of cool office panels.
