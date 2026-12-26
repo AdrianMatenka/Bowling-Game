@@ -41,7 +41,7 @@ LANE_GUTTER_HALF_SPAN = (
     + LANE_WIDTH * 0.5
     + GUTTER_WIDTH
 )
-ROOM_SIDE_CLEARANCE = 0.0
+ROOM_SIDE_CLEARANCE = 0.0  # outer gutter lips touch the inner wall faces
 ROOM_WALL_THICKNESS = 0.25
 ROOM_WIDTH = 2 * (
     LANE_GUTTER_HALF_SPAN
