@@ -7,7 +7,6 @@ on:
     paths:
       - blender/generate_bowling_pin.py
       - blender/generate_bowling_ball.py
-      - .github/workflows/build-bowling-hall.yml
 
 permissions:
   contents: write
