@@ -992,6 +992,10 @@ def main():
     cube("Back_Wall", (0, -ROOM_LENGTH / 2, ROOM_HEIGHT / 2), (ROOM_WIDTH, 0.25, ROOM_HEIGHT), wall, 0.04)
     cube("Left_Wall", (-ROOM_WIDTH / 2, 0, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), wall, 0.04)
     cube("Right_Wall", (ROOM_WIDTH / 2, 0, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), wall, 0.04)
+    # Close the previously open front side of the hall. The existing lintel remains
+    # as a separate top beam, while the wall meets it without overlapping geometry.
+    cube("Front_Wall", (0, ROOM_LENGTH / 2, (ROOM_HEIGHT - 0.7) / 2),
+         (ROOM_WIDTH, 0.25, ROOM_HEIGHT - 0.7), wall, 0.04)
     cube("Front_Wall_Lintel", (0, ROOM_LENGTH / 2, ROOM_HEIGHT - 0.35), (ROOM_WIDTH, 0.25, 0.7), wall, 0.04)
 
     # Seven fixed lanes, plus one continuous, flat wooden approach zone.
