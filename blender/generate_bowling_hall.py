@@ -1908,9 +1908,17 @@ def main():
     # Static pin instances intentionally keep their origin at the base.
     # Their mesh datablock is shared, so do not run origin_set on these instances.
     bpy.ops.object.select_all(action="DESELECT")
+    # Primitive meshes already have centered origins. Only custom meshes built
+    # from world-space vertices need their origins recentered; doing this to every
+    # decorative cube, sphere and text object becomes expensive as the hall grows.
     origin_objects = [
         obj for obj in bpy.context.scene.objects
-        if not (obj.type == "MESH" and obj.name.startswith("Static_Pin_Lane_"))
+        if obj.type == "MESH" and (
+            "Gutter" in obj.name
+            or obj.name == "BallRack_Formed_Return_Channel"
+            or obj.name.startswith("Lounge_Sofa_")
+            or obj.name.startswith("Pinsetter_Ball_Slope_")
+        )
     ]
     for obj in origin_objects:
         obj.select_set(True)
