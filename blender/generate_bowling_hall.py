@@ -1048,8 +1048,9 @@ def main():
             # Low, rounded lane dividers: a subtle guide rather than tall walls.
             cube("Lane_Separator", (divider_x, 0.0, 0.275), (0.050, 17.6, 0.13), dark, 0.020)
             cube("Lane_Separator_Cap", (divider_x, 0.0, 0.3525), (0.072, 17.6, 0.025), metal, 0.012)
-        # Ball rack at each approach, offset to the right of its lane.
-        make_ball_rack(x + 0.78, 12.35, metal, dark, ball_mats[(i % 3):(i % 3) + 3] if i % 3 <= 2 else ball_mats[:3])
+        # Keep ball racks on alternating lanes only: 1, 3, 5 and 7 from the left.
+        if i % 2 == 0:
+            make_ball_rack(x + 0.78, 12.35, metal, dark, ball_mats[(i % 3):(i % 3) + 3] if i % 3 <= 2 else ball_mats[:3])
 
 
     # Ball collection pit behind the pin decks: recessed dark trough and return machinery.
