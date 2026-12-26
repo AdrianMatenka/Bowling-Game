@@ -1057,170 +1057,197 @@ def make_ball_rack(x, y, metal, dark, ball_mats):
         )
 
 
+def make_lounge_l_prism(name, outer_x, center_y, side, outline, z_bottom, z_top, mat, bevel_width):
+    """Create one clean extruded L-shaped upholstery/base footprint."""
+    inward = -side
+    points = list(outline)
+    if inward < 0:
+        points.reverse()
+
+    count = len(points)
+    vertices = []
+    for z in (z_bottom, z_top):
+        vertices.extend((outer_x + inward * u, center_y + v, z) for u, v in points)
+
+    faces = []
+    faces.append(tuple(range(count - 1, -1, -1)))
+    faces.append(tuple(range(count, 2 * count)))
+    for index in range(count):
+        nxt = (index + 1) % count
+        faces.append((index, nxt, count + nxt, count + index))
+
+    mesh = bpy.data.meshes.new(name + "_Mesh")
+    mesh.from_pydata(vertices, [], faces)
+    mesh.materials.append(mat)
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    bevel = obj.modifiers.new("Soft tailored upholstery edges", "BEVEL")
+    bevel.width = bevel_width
+    bevel.segments = 3
+    bevel.limit_method = "ANGLE"
+    return obj
+
+
 def make_lounge_sofa(x, y, side, station_index, leather, seat_leather,
                      dark, metal, warm_trim, underglow):
-    """Create a slimmer, tailored L-shaped two-seat sectional facing the lounge centre."""
+    """Create a refined two-seat L sectional with a small, connected corner return."""
     prefix = "Lounge_Sofa_%02d_%s" % (
         station_index,
         "Left" if side < 0 else "Right",
     )
-    # side=-1 means the left-hand sofa; its seating faces +X.
-    # side=+1 means the right-hand sofa; its seating faces -X.
     inward = -side
-    main_depth_x = 0.78
-    main_length_y = 2.30
-    seat_z = 0.59
+    outer_x = x + side * 0.28
+    seat_z = 0.585
 
-    # Slim, low plinth with a fine bronze reveal. The floor surface is Z=0.21 m.
-    cube(prefix + "_Main_Plinth", (x, y, 0.295), (main_depth_x, main_length_y, 0.15), dark, 0.045)
-    cube(prefix + "_Main_Bronze_Reveal", (x, y, 0.372), (main_depth_x - 0.07, main_length_y - 0.08, 0.018), warm_trim, 0.008)
-    cube(prefix + "_Main_Seat_Deck", (x + inward * 0.025, y, 0.435), (main_depth_x - 0.12, main_length_y - 0.17, 0.11), leather, 0.035)
+    # A single L-shaped footprint: the main two-seat run turns inward by a short
+    # corner at its far end. The small return is visible in plan, not a bulky wall.
+    outline = (
+        (0.00, -1.12),
+        (0.72, -1.12),
+        (0.72, 0.58),
+        (0.96, 0.58),
+        (0.96, 1.12),
+        (0.00, 1.12),
+    )
+    make_lounge_l_prism(
+        prefix + "_Plinth_L",
+        outer_x,
+        y,
+        side,
+        outline,
+        0.215,
+        0.355,
+        dark,
+        0.035,
+    )
+    make_lounge_l_prism(
+        prefix + "_Bronze_Reveal_L",
+        outer_x,
+        y,
+        side,
+        tuple((u + 0.035, v) for u, v in outline[:-1]) + ((0.035, 1.085),),
+        0.355,
+        0.374,
+        warm_trim,
+        0.009,
+    )
+    make_lounge_l_prism(
+        prefix + "_Seat_Deck_L",
+        outer_x,
+        y,
+        side,
+        (
+            (0.055, -1.04),
+            (0.665, -1.04),
+            (0.665, 0.65),
+            (0.905, 0.65),
+            (0.905, 1.04),
+            (0.055, 1.04),
+        ),
+        0.375,
+        0.485,
+        leather,
+        0.025,
+    )
 
-    # Two broad but relatively flat seat cushions along the long section.
-    for index, offset_y in enumerate((-0.54, 0.54), start=1):
+    # Two broad, low-profile cushions on the main run.
+    for index, offset_y in enumerate((-0.535, 0.535), start=1):
         cube(
-            prefix + "_Main_Seat_Cushion_%02d" % index,
-            (x + inward * 0.055, y + offset_y, seat_z),
-            (0.62, 0.94, 0.16),
+            prefix + "_Seat_Cushion_%02d" % index,
+            (outer_x + inward * 0.385, y + offset_y, seat_z),
+            (0.55, 0.94, 0.15),
             seat_leather,
             0.045,
         )
-        cube(
-            prefix + "_Main_Cushion_Seam_%02d" % index,
-            (x + inward * 0.055, y + offset_y - 0.425, seat_z - 0.055),
-            (0.48, 0.009, 0.008),
-            warm_trim,
-            0.003,
-        )
 
-    # Thin outer backrest with gently shaped, tailored back pads.
-    back_x = x + side * 0.305
+    # One short corner cushion overlaps the rear main cushion to read as a
+    # continuous L rather than two disconnected benches.
+    cube(
+        prefix + "_Corner_Seat_Cushion",
+        (outer_x + inward * 0.795, y + 0.825, seat_z),
+        (0.43, 0.46, 0.15),
+        seat_leather,
+        0.045,
+    )
+
+    # Slim outer back along the full two-seat side.
     cube(
         prefix + "_Main_Back_Shell",
-        (back_x, y, 0.875),
-        (0.18, main_length_y - 0.16, 0.70),
+        (outer_x + inward * 0.085, y, 0.825),
+        (0.17, 2.12, 0.62),
         leather,
         0.055,
     )
-    for index, offset_y in enumerate((-0.54, 0.54), start=1):
-        cube(
-            prefix + "_Main_Back_Pad_%02d" % index,
-            (x + side * 0.195, y + offset_y, 0.895),
-            (0.105, 0.96, 0.54),
-            seat_leather,
-            0.042,
-        )
-        # Fine upholstery piping, instead of large tufted buttons.
-        cube(
-            prefix + "_Main_Back_Piping_%02d" % index,
-            (x + inward * 0.252, y + offset_y, 0.895),
-            (0.008, 0.82, 0.009),
-            warm_trim,
-            0.003,
-        )
-
-    # Short return creates the L shape. It is narrower and less bulky,
-    # leaving a visible gap around the centre table.
-    return_center_x = x + inward * 0.03
-    return_center_y = y + 0.80
-    return_width_x = 0.84
-    return_depth_y = 0.72
     cube(
-        prefix + "_Return_Plinth",
-        (return_center_x, return_center_y, 0.295),
-        (return_width_x, return_depth_y, 0.15),
-        dark,
-        0.045,
-    )
-    cube(
-        prefix + "_Return_Bronze_Reveal",
-        (return_center_x, return_center_y, 0.372),
-        (return_width_x - 0.07, return_depth_y - 0.07, 0.018),
-        warm_trim,
-        0.008,
-    )
-    cube(
-        prefix + "_Return_Seat_Deck",
-        (return_center_x, return_center_y - 0.02, 0.435),
-        (return_width_x - 0.12, return_depth_y - 0.12, 0.11),
-        leather,
+        prefix + "_Main_Back_Pad",
+        (outer_x + inward * 0.195, y, 0.83),
+        (0.075, 1.94, 0.48),
+        seat_leather,
         0.035,
     )
-    cube(
-        prefix + "_Return_Seat_Cushion",
-        (return_center_x, return_center_y - 0.035, seat_z),
-        (return_width_x - 0.22, return_depth_y - 0.20, 0.16),
-        seat_leather,
-        0.045,
-    )
 
-    # Slim back on the return, still completing the L but without a chunky wall.
+    # A short perpendicular back closes only the corner end of the L.
+    # It is lower and thinner than the main back so the set stays visually light.
     cube(
-        prefix + "_Return_Back_Shell",
-        (return_center_x, return_center_y + 0.285, 0.855),
-        (return_width_x - 0.08, 0.17, 0.64),
+        prefix + "_Corner_Back_Shell",
+        (outer_x + inward * 0.485, y + 1.035, 0.795),
+        (0.91, 0.15, 0.55),
         leather,
-        0.055,
+        0.05,
     )
     cube(
-        prefix + "_Return_Back_Pad",
-        (return_center_x, return_center_y + 0.18, 0.87),
-        (return_width_x - 0.19, 0.095, 0.48),
+        prefix + "_Corner_Back_Pad",
+        (outer_x + inward * 0.485, y + 0.935, 0.80),
+        (0.75, 0.075, 0.40),
         seat_leather,
-        0.04,
+        0.032,
     )
 
-    # Lower, slimmer armrest at the lane-facing end of the long run.
+    # Low, compact armrest at the open end facing the lanes.
     cube(
         prefix + "_Front_Armrest",
-        (x, y - 1.02, 0.665),
-        (0.78, 0.22, 0.27),
+        (outer_x + inward * 0.365, y - 1.015, 0.675),
+        (0.68, 0.20, 0.26),
         leather,
         0.055,
     )
     cube(
         prefix + "_Front_Armrest_Pad",
-        (x, y - 1.02, 0.808),
-        (0.68, 0.17, 0.035),
+        (outer_x + inward * 0.365, y - 1.015, 0.815),
+        (0.58, 0.15, 0.035),
         seat_leather,
         0.014,
     )
 
-    # Subtle plinth lighting and compact feet.
-    cube(
-        prefix + "_Underseat_Warm_Light",
-        (x + side * 0.402, y, 0.225),
-        (0.009, main_length_y - 0.50, 0.009),
-        underglow,
-        0.003,
-    )
-    for foot_y in (-0.88, 0.88):
+    # Small, grounded satin-metal feet. No decorative piping or floating seams.
+    for u in (0.12, 0.61):
+        for v in (-0.88, 0.88):
+            cylinder_between(
+                prefix + "_Main_Foot",
+                (outer_x + inward * u, y + v, 0.215),
+                (outer_x + inward * u, y + v, 0.255),
+                0.027,
+                metal,
+                vertices=24,
+            )
+    for u in (0.38, 0.82):
         cylinder_between(
-            prefix + "_Main_Foot",
-            (x + side * 0.285, y + foot_y, 0.215),
-            (x + side * 0.285, y + foot_y, 0.255),
-            0.028,
-            metal,
-            vertices=24,
-        )
-    for foot_x in (-0.30, 0.30):
-        cylinder_between(
-            prefix + "_Return_Foot",
-            (return_center_x + foot_x, return_center_y + 0.255, 0.215),
-            (return_center_x + foot_x, return_center_y + 0.255, 0.255),
-            0.028,
+            prefix + "_Corner_Foot",
+            (outer_x + inward * u, y + 0.86, 0.215),
+            (outer_x + inward * u, y + 0.86, 0.255),
+            0.027,
             metal,
             vertices=24,
         )
 
 
 def make_lounge_table(x, y, station_index, tabletop, dark, metal, warm_trim):
-    """Create a slim rectangular coffee table centred between the L-shaped sofas."""
+    """Create a low rectangular coffee table centred between the L-shaped sofas."""
     prefix = "Lounge_Table_%02d" % station_index
 
-    # Four slender legs with a compact dark support frame.
-    for sx in (-0.26, 0.26):
-        for sy in (-0.33, 0.33):
+    for sx in (-0.25, 0.25):
+        for sy in (-0.31, 0.31):
             cylinder_between(
                 prefix + "_Leg",
                 (x + sx, y + sy, 0.235),
@@ -1233,21 +1260,21 @@ def make_lounge_table(x, y, station_index, tabletop, dark, metal, warm_trim):
     cube(
         prefix + "_Undertop_Frame",
         (x, y, 0.475),
-        (0.66, 0.82, 0.045),
+        (0.62, 0.78, 0.045),
         dark,
         0.018,
     )
     cube(
         prefix + "_Walnut_Top",
         (x, y, 0.525),
-        (0.76, 0.96, 0.065),
+        (0.70, 0.90, 0.065),
         tabletop,
         0.035,
     )
     cube(
         prefix + "_Bronze_Inlay",
         (x, y, 0.559),
-        (0.68, 0.88, 0.006),
+        (0.62, 0.82, 0.006),
         warm_trim,
         0.016,
     )
@@ -1464,7 +1491,8 @@ def main():
     lane_centers = [(i - CENTER_LANE) * LANE_PITCH for i in range(LANE_COUNT)]
     approach_start_y = LANE_LENGTH / 2
     approach_end_y = ROOM_FRONT_Y - 0.14
-    approach_width = ROOM_WIDTH - 0.28
+    # Exact combined width of all lane decks and the two outer gutters.
+    approach_width = (LANE_COUNT - 1) * LANE_PITCH + LANE_WIDTH + 2 * GUTTER_WIDTH
     approach_length = approach_end_y - approach_start_y
     approach_center_y = (approach_start_y + approach_end_y) * 0.5
     cube(
@@ -1480,7 +1508,7 @@ def main():
         for side in (-1, 1):
             gx = x + side * (LANE_WIDTH / 2 + GUTTER_WIDTH / 2)
             # Gutters end at the foul line; the approach itself remains a flat floor.
-            make_gutter("Lane_%02d_Gutter" % (i + 1), gx, -9.0, 8.72, gutter)
+            make_gutter("Lane_%02d_Gutter" % (i + 1), gx, -9.0, 9.0, gutter)
         # Foul line and subtle lane-board seams / aiming arrows.
         cube("Foul_Line", (x, 8.72, 0.214), (LANE_WIDTH, 0.035, 0.008), dark)
         for arrow_y in (3.4, 0.4):
@@ -1516,7 +1544,7 @@ def main():
     # The open end of every group points toward the bowling lanes.
     return_centers = [lane_centers[i] + 0.78 for i in range(0, LANE_COUNT, 2)]
     lounge_sofa_y = 16.10
-    lounge_sofa_x_offset = 1.02
+    lounge_sofa_x_offset = 1.14
     lounge_table_y = 16.05
     for station_index, lounge_x in enumerate(return_centers, start=1):
         make_lounge_sofa(
