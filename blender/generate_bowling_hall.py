@@ -59,16 +59,16 @@ ROOM_LENGTH = ROOM_FRONT_Y - ROOM_BACK_Y
 ROOM_CENTER_Y = (ROOM_FRONT_Y + ROOM_BACK_Y) * 0.5
 ROOM_HEIGHT = 5.2
 
-# The facade begins just behind the pin formation. The service openings are
-# deliberately low: only 8 cm of clearance above a regulation-height pin.
-BACK_WALL_FACE_Y = -7.25
+# The facade is behind the complete four-row pin formation, at the end of the lane.
+# Openings are visibly taller than the pins, leaving 20 cm of clear space above them.
+BACK_WALL_FACE_Y = -8.90
 PIN_RUNOUT_END_Y = -10.20
 PINSETTER_REAR_Y = -12.48
 PIN_HEIGHT_M = 15.0 * 0.0254
 LANE_DECK_BOTTOM_Z = 0.10
 LANE_DECK_TOP_Z = 0.21
 PINSETTER_OPENING_BOTTOM_Z = LANE_DECK_BOTTOM_Z
-PINSETTER_OPENING_TOP_Z = LANE_DECK_TOP_Z + PIN_HEIGHT_M + 0.08
+PINSETTER_OPENING_TOP_Z = LANE_DECK_TOP_Z + PIN_HEIGHT_M + 0.20
 PINSETTER_HEADER_HEIGHT = 0.08
 PINSETTER_BAY_TOP_Z = PINSETTER_OPENING_TOP_Z + PINSETTER_HEADER_HEIGHT
 
@@ -1309,8 +1309,8 @@ def make_lounge_table(x, y, station_index, tabletop, dark, metal, warm_trim):
 
 
 
-def make_pinsetter_recess(x, lane_number, frame_mat, dark_mat, glow_mat):
-    """Build a deep, lane-specific recess with a real runout and collection pit."""
+def make_pinsetter_recess(x, lane_number, frame_mat, dark_mat, glow_mat, lane_mat):
+    """Build a pin-height recess with one clean, downward-sloping ball channel."""
     bay_width = LANE_PITCH - 0.075
     cavity_front_y = BACK_WALL_FACE_Y - 0.12
     cavity_back_y = PINSETTER_REAR_Y
@@ -1319,8 +1319,7 @@ def make_pinsetter_recess(x, lane_number, frame_mat, dark_mat, glow_mat):
     cavity_height = PINSETTER_BAY_TOP_Z - PINSETTER_OPENING_BOTTOM_Z
     cavity_center_z = (PINSETTER_BAY_TOP_Z + PINSETTER_OPENING_BOTTOM_Z) * 0.5
 
-    # The recess is a low horizontal opening, just taller than the pins.
-    # Its rear wall and ceiling follow the same compact height.
+    # Dark end panel and a short ceiling define the depth of the recess.
     cube(
         "Pinsetter_Recess_Back_%02d" % lane_number,
         (x, cavity_back_y, cavity_center_z),
@@ -1336,37 +1335,44 @@ def make_pinsetter_recess(x, lane_number, frame_mat, dark_mat, glow_mat):
         0.018,
     )
 
-    # The pit sits behind the extended lane deck, below the pin-running surface.
-    pit_front_y = PIN_RUNOUT_END_Y - 0.04
-    pit_back_y = cavity_back_y + 0.16
-    pit_length = pit_front_y - pit_back_y
-    pit_center_y = (pit_front_y + pit_back_y) * 0.5
-    cube(
-        "Pinsetter_Ball_Pit_%02d" % lane_number,
-        (x, pit_center_y, -0.035),
-        (bay_width, pit_length, 0.13),
-        dark_mat,
-        0.045,
-    )
-    cube(
-        "Pinsetter_Pit_Conveyor_%02d" % lane_number,
-        (x, pit_center_y, 0.035),
-        (bay_width - 0.16, pit_length - 0.18, 0.025),
-        frame_mat,
-        0.018,
-    )
+    # A single solid ramp continues from the wooden runout and descends into
+    # the ball collection area. No rollers, pipes or conveyor parts are used.
+    ramp_start_y = PIN_RUNOUT_END_Y + 0.05
+    ramp_end_y = cavity_back_y + 0.20
+    ramp_start_z = LANE_DECK_TOP_Z
+    ramp_end_z = -0.02
+    ramp_half_width = LANE_WIDTH * 0.5
+    ramp_thickness = 0.09
 
-    # A few transverse rollers hint at the mechanism without blocking the lane.
-    for roller_y in (-10.72, -11.35, -11.98):
-        cylinder_between(
-            "Pinsetter_Internal_Roller_%02d" % lane_number,
-            (x - 0.54, roller_y, 0.19),
-            (x + 0.54, roller_y, 0.19),
-            0.055,
-            frame_mat,
-        )
+    vertices = [
+        (x - ramp_half_width, ramp_start_y, ramp_start_z),
+        (x + ramp_half_width, ramp_start_y, ramp_start_z),
+        (x + ramp_half_width, ramp_end_y, ramp_end_z),
+        (x - ramp_half_width, ramp_end_y, ramp_end_z),
+        (x - ramp_half_width, ramp_start_y, ramp_start_z - ramp_thickness),
+        (x + ramp_half_width, ramp_start_y, ramp_start_z - ramp_thickness),
+        (x + ramp_half_width, ramp_end_y, ramp_end_z - ramp_thickness),
+        (x - ramp_half_width, ramp_end_y, ramp_end_z - ramp_thickness),
+    ]
+    faces = [
+        (0, 3, 2, 1),  # sloped top surface
+        (4, 5, 6, 7),  # underside
+        (0, 4, 7, 3),  # left side
+        (1, 2, 6, 5),  # right side
+        (0, 1, 5, 4),  # entrance edge
+        (3, 7, 6, 2),  # lower end
+    ]
+    ramp_mesh = bpy.data.meshes.new("Pinsetter_Ball_Slope_Mesh_%02d" % lane_number)
+    ramp_mesh.from_pydata(vertices, [], faces)
+    ramp_mesh.materials.append(lane_mat)
+    ramp_mesh.update()
+    ramp_obj = bpy.data.objects.new("Pinsetter_Ball_Slope_%02d" % lane_number, ramp_mesh)
+    bpy.context.collection.objects.link(ramp_obj)
+    bevel = ramp_obj.modifiers.new("Soft ramp edges", "BEVEL")
+    bevel.width = 0.012
+    bevel.segments = 3
 
-    # Compact number plate sits on the facade header, above the lane opening.
+    # Compact number plate remains above the opening, on the solid facade.
     marker_mat = material("Pinsetter | lane marker", (0.10, 0.12, 0.15), 0.36, 0.45)
     visible_face_y = BACK_WALL_FACE_Y + 0.025
     cube(
@@ -1385,6 +1391,7 @@ def make_pinsetter_recess(x, lane_number, frame_mat, dark_mat, glow_mat):
         glow_mat,
         "Pinsetter_Lane_Number_%02d" % lane_number,
     )
+
 
 def make_monitor(x, y, z, frame, screen, cyan, pink):
     cube("Monitor_Housing", (x, y, z), (0.92, 0.12, 0.58), frame, 0.045)
@@ -1603,7 +1610,7 @@ def main():
         for side in (-1, 1):
             gx = x + side * (LANE_WIDTH / 2 + GUTTER_WIDTH / 2)
             make_gutter("Pin_Runout_Gutter_%02d" % (i + 1), gx, PIN_RUNOUT_END_Y, -9.0, gutter)
-        make_pinsetter_recess(x, i + 1, metal, dark, cyan)
+        make_pinsetter_recess(x, i + 1, metal, dark, cyan, wood)
         # Decorative pins on the six inactive lanes; lane 4 uses live Godot rigid bodies.
         if i != CENTER_LANE:
             for row in range(4):
@@ -1643,7 +1650,7 @@ def main():
 
     # Thin partitions continue the lane separators through the rear facade
     # and into the individual pinsetter recesses.
-    partition_start_y = BACK_WALL_FACE_Y - 0.02
+    partition_start_y = BACK_WALL_FACE_Y + 0.125
     partition_end_y = PINSETTER_REAR_Y + 0.10
     partition_length = partition_start_y - partition_end_y
     partition_center_y = (partition_start_y + partition_end_y) * 0.5
