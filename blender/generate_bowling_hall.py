@@ -1116,6 +1116,11 @@ def main():
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
 
+    # Quick preview mode: save the editable .blend and skip the expensive GLB bake/export.
+    if __import__("os").environ.get("BLENDER_HALL_BLEND_ONLY", "").strip() == "1":
+        print("BLEND-ONLY PREVIEW complete:", BLEND_PATH)
+        raise SystemExit(0)
+
     # Bake the original per-object procedural shaders into shared UV atlases.
     # The export-only material copies use those atlases; the .blend remains procedural.
     mesh_objects = [
