@@ -42,7 +42,7 @@ LANE_GUTTER_HALF_SPAN = (
     + LANE_WIDTH * 0.5
     + GUTTER_WIDTH
 )
-ROOM_SIDE_CLEARANCE = 0.10
+ROOM_SIDE_CLEARANCE = 0.35
 ROOM_WALL_THICKNESS = 0.25
 ROOM_WIDTH = 2 * (
     LANE_GUTTER_HALF_SPAN
@@ -1627,10 +1627,7 @@ def main():
     for i, x in enumerate(lane_centers):
         make_monitor(x, 2.9, 4.12, dark, screen, cyan, pink)
 
-    # Brick piers and wall trims add scale and break up the large blank surfaces.
-    for y in (-10.7, -4.5, 2.0, 8.5, 13.5):
-        for x in (ROOM_LEFT_X + 0.22, ROOM_RIGHT_X - 0.22):
-            cube("Brick_Pier", (x, y, 2.4), (0.24, 0.55, 4.8), brick, 0.025)
+    # Side walls remain flat and unobstructed; no projecting brick piers.
     cube("Rear_Wall_Trim", (ROOM_CENTER_X, -14.35, 3.1), (11.8 + LANE_PITCH, 0.08, 0.18), metal, 0.02)
 
     # Branded wall treatments: illuminated feature sign and framed lane posters.
@@ -1640,29 +1637,9 @@ def main():
     backwall_text_normal = (0, 1, 0)
     make_wall_text("STRIKE ZONE", (ROOM_CENTER_X, -14.30, 3.75), backwall_text_horizontal, backwall_text_normal, 0.92, cyan, "Main_Backwall_Sign")
     make_wall_text("BOWLING  •  FRIENDS  •  GOOD TIMES", (ROOM_CENTER_X, -14.29, 3.05), backwall_text_horizontal, backwall_text_normal, 0.22, pink, "Main_Backwall_Tagline")
-    for y in (-8.0, -1.5, 5.0, 11.0):
-        make_wall_art_panel(ROOM_LEFT_X + 0.18, y, 3.15, "left", dark, screen, cyan, pink)
-        make_wall_art_panel(ROOM_RIGHT_X - 0.18, y, 3.15, "right", dark, screen, cyan, pink)
+    # Side walls use a single uninterrupted plaster surface without wall-mounted posters.
 
-    # Long continuous accent lines visually tie the wall posters together.
-    for side in (-1, 1):
-        wall_center_x = ROOM_LEFT_X if side < 0 else ROOM_RIGHT_X
-        inward = 1 if side < 0 else -1
-        wall_x = wall_center_x + inward * 0.245
-        cube("Sidewall_Lower_LED_Trim", (wall_x, ROOM_CENTER_Y, 0.82), (0.035, ROOM_LENGTH - 1.0, 0.035), cyan, 0.012)
-        cube("Sidewall_Upper_LED_Trim", (wall_x, ROOM_CENTER_Y, 4.55), (0.035, ROOM_LENGTH - 1.0, 0.035), pink, 0.012)
-        cube("Sidewall_Dark_Wainscot", (wall_center_x + inward * 0.28, ROOM_CENTER_Y, 0.48), (0.055, ROOM_LENGTH - 1.0, 0.72), dark, 0.018)
-        # Narrow warm-metal slats add texture between the framed posters.
-        for slat_y in (-5.0, 1.5, 8.0, 13.0):
-            for offset in (-0.34, -0.17, 0.0, 0.17, 0.34):
-                cube(
-                    "Sidewall_Decorative_Slat",
-                    (wall_center_x + inward * 0.295, slat_y + offset, 2.85),
-                    (0.055, 0.045, 2.55),
-                    metal,
-                    0.012,
-                )
-
+    # Both side walls intentionally stay as smooth, uninterrupted plaster planes.\n
 
     # Recessed ceiling light housings are geometry only; real lighting is added in Godot.
     diffuser = material("Lighting | frosted opal diffuser", (0.78, 0.82, 0.84), 0.28, 0.0,
