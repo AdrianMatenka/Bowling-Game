@@ -1565,6 +1565,46 @@ def make_classic_trophy_case(side, y, walnut_mat, brass_mat, trophy_mat):
             cup.data.materials.append(trophy_mat)
 
 
+def make_classic_pendant_light(x, y, brass_mat, dark_mat, opal_mat):
+    """A compact mid-century brass pendant with a warm opal globe."""
+    bpy.ops.mesh.primitive_cylinder_add(
+        vertices=32, radius=0.105, depth=0.045,
+        location=(x, y, 5.015),
+    )
+    canopy = bpy.context.object
+    canopy.name = "Classic_Pendant_Ceiling_Canopy"
+    canopy.data.materials.append(brass_mat)
+
+    cylinder_between(
+        "Classic_Pendant_Stem",
+        (x, y, 4.995),
+        (x, y, 4.68),
+        0.018,
+        brass_mat,
+    )
+    bpy.ops.mesh.primitive_cone_add(
+        vertices=40,
+        radius1=0.30,
+        radius2=0.115,
+        depth=0.18,
+        location=(x, y, 4.59),
+    )
+    shade = bpy.context.object
+    shade.name = "Classic_Pendant_Brass_Shade"
+    shade.data.materials.append(brass_mat)
+    bpy.ops.mesh.primitive_torus_add(
+        major_radius=0.292,
+        minor_radius=0.012,
+        major_segments=40,
+        minor_segments=8,
+        location=(x, y, 4.50),
+    )
+    rim = bpy.context.object
+    rim.name = "Classic_Pendant_Shade_Rim"
+    rim.data.materials.append(dark_mat)
+    sphere("Classic_Pendant_Opal_Globe", (x, y, 4.42), 0.115, opal_mat)
+
+
 def make_classic_side_wall_decor(walnut_mat, inset_mat, brass_mat, glow_mat,
                                  paper_mat, ink_mat, trophy_mat):
     """Give both long walls the traditional bowling-club treatment."""
@@ -1640,9 +1680,12 @@ def main():
                           (0.85, 0.43, 0.13), 0.55)
     brand_cream = material("Branding | warm cream", (0.88, 0.76, 0.54), 0.52, 0.0,
                             (0.78, 0.45, 0.19), 0.30)
-    ceiling = material("Ceiling | midnight acoustic panels", (0.018, 0.021, 0.029), 0.92)
-    add_noise_finish(ceiling, 68.0, 0.16, 0.012, (0.82, 0.96),
-                     ((0.012, 0.015, 0.022), (0.030, 0.035, 0.047)))
+    ceiling = material("Ceiling | stained walnut acoustic panels", (0.055, 0.027, 0.015), 0.72)
+    add_wood_grain(
+        ceiling,
+        ((0.025, 0.011, 0.006), (0.048, 0.022, 0.011), (0.085, 0.040, 0.020)),
+        (0.48, 0.62),
+    )
     white = material("Pins | polished ivory resin", (0.90, 0.89, 0.82), 0.22)
     add_coat(white, 0.22, 0.16)
     red = material("Pins | glossy red enamel", (0.72, 0.018, 0.025), 0.20)
@@ -1864,9 +1907,10 @@ def main():
 
 
     # Monitor row, one display per lane, with a matching overhead support beam.
-    cube("Monitor_Support_Beam", (ROOM_CENTER_X, 3.2, 4.72), (10.4 + LANE_PITCH, 0.16, 0.16), metal, 0.035)
+    cube("Monitor_Support_Beam", (ROOM_CENTER_X, 3.2, 4.72),
+         (10.4 + LANE_PITCH, 0.16, 0.16), walnut_panelling, 0.035)
     for i, x in enumerate(lane_centers):
-        make_monitor(x, 2.9, 4.12, dark, screen, cyan, pink)
+        make_monitor(x, 2.9, 4.12, walnut_panelling, screen, brand_gold, brand_cream)
 
     # Vintage branding above the pinsetter openings.
     backwall_text_horizontal = (-1, 0, 0)
@@ -1890,19 +1934,57 @@ def main():
         "Main_Backwall_Tagline",
     )
 
+    # Frame the oxblood feature wall like an old bowling-club signboard.
+    trim_y = BACK_WALL_FACE_Y + 0.065
+    sign_width = 10.1
+    sign_center_z = 4.18
+    sign_height = 1.72
+    for z in (3.32, 5.04):
+        cube(
+            "Back_Wall_Walnut_Horizontal_Frame",
+            (ROOM_CENTER_X, trim_y, z),
+            (sign_width, 0.12, 0.13),
+            walnut_panelling,
+            0.025,
+        )
+        cube(
+            "Back_Wall_Brass_Inlay",
+            (ROOM_CENTER_X, trim_y + 0.068, z - (0.045 if z > 4.0 else -0.045)),
+            (sign_width - 0.18, 0.018, 0.018),
+            brass,
+            0.006,
+        )
+    for side_offset in (-sign_width * 0.5, sign_width * 0.5):
+        cube(
+            "Back_Wall_Walnut_Vertical_Frame",
+            (ROOM_CENTER_X + side_offset, trim_y, sign_center_z),
+            (0.14, 0.12, sign_height),
+            walnut_panelling,
+            0.025,
+        )
+        cube(
+            "Back_Wall_Brass_Vertical_Inlay",
+            (ROOM_CENTER_X + side_offset + (0.0 if side_offset > 0 else 0.0),
+             trim_y + 0.068, sign_center_z),
+            (0.018, 0.018, sign_height - 0.16),
+            brass,
+            0.006,
+        )
+
     # Traditional walnut, forest-green, brass, posters and trophy cabinets.
     make_classic_side_wall_decor(
         walnut_panelling, green_inset, brass, warm_glow,
         poster_paper, poster_ink, trophy_gold,
     )
 
-    # Recessed ceiling light housings are geometry only; real lighting is added in Godot.
-    diffuser = material("Lighting | warm frosted opal diffuser", (0.86, 0.70, 0.48), 0.30, 0.0,
-                        (1.0, 0.52, 0.22), 0.95)
-    for y in (-9.0, -4.0, 1.0, 6.0, 11.0, 16.5):
-        for x in (-4.2, -1.4, 1.4, 4.2, 6.0):
-            cube("Ceiling_Light_Housing", (x, y, 5.015), (1.15, 0.62, 0.045), metal, 0.035)
-            cube("Ceiling_Light_Diffuser", (x, y, 4.985), (1.02, 0.49, 0.018), diffuser, 0.025)
+    # Classic brass-and-opal pendants replace the dense grid of cool office panels.
+    pendant_xs = [
+        (lane_centers[i] + lane_centers[i + 1]) * 0.5
+        for i in range(0, LANE_COUNT, 2)
+    ]
+    for y in (-5.8, 0.4, 7.0, 13.8):
+        for x in pendant_xs:
+            make_classic_pendant_light(x, y, brass, dark, warm_glow)
 
     # Save the editable source first: it keeps the original procedural materials intact.
     # Static pin instances intentionally keep their origin at the base.
