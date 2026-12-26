@@ -103,7 +103,7 @@ func _load_user_settings() -> void:
 	music_volume = clampf(float(config.get_value("audio", "music_volume", 1.0)), 0.0, 1.0)
 	effects_volume = clampf(float(config.get_value("audio", "effects_volume", 1.0)), 0.0, 1.0)
 	antialiasing_mode = clampi(int(config.get_value("graphics", "antialiasing_mode", AA_FSR2)), AA_FSR2, AA_TAA)
-	 anisotropic_filtering = clampi(int(config.get_value("graphics", "anisotropic_filtering", 4)), 0, 4)
+	anisotropic_filtering = clampi(int(config.get_value("graphics", "anisotropic_filtering", 4)), 0, 4)
 	var has_legacy_graphics_settings := config.has_section_key("graphics", "antialiasing_mode") or config.has_section_key("graphics", "anisotropic_filtering")
 	var default_graphics_preset := GRAPHICS_CUSTOM if has_legacy_graphics_settings else GRAPHICS_HIGH
 	graphics_preset = clampi(int(config.get_value("graphics", "preset", default_graphics_preset)), GRAPHICS_LOW, GRAPHICS_CUSTOM)
@@ -263,7 +263,7 @@ func _apply_graphics_preset_values(preset: int) -> void:
 			graphics_glow_intensity = 0.35
 			graphics_volumetric_fog_enabled = false
 			antialiasing_mode = AA_FSR2
-			anisotropic_filtering = 3
+			anisotropic_filtering = 4
 		GRAPHICS_ULTRA:
 			graphics_render_scale = 1.0
 			graphics_ssao_enabled = true
