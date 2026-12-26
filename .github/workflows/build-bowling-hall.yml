@@ -8,6 +8,8 @@ on:
       - blender/generate_bowling_pin.py
       - blender/generate_bowling_ball.py
       - blender/generate_bowling_hall.py
+      - .github/workflows/build-bowling-hall.yml
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -19,7 +21,7 @@ concurrency:
 jobs:
   regenerate:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 360
     steps:
       - name: Check out development
         uses: actions/checkout@v4
@@ -43,12 +45,15 @@ jobs:
           else
             echo "ball=false" >> "$GITHUB_OUTPUT"
           fi
-          if grep -Fxq "blender/generate_bowling_hall.py" <<< "$FILES"; then
+          if grep -Fxq "blender/generate_bowling_hall.py" <<< "$FILES" || grep -Fxq ".github/workflows/build-bowling-hall.yml" <<< "$FILES"; then
             echo "hall=true" >> "$GITHUB_OUTPUT"
           else
             echo "hall=false" >> "$GITHUB_OUTPUT"
           fi
-          if grep -Eq "^blender/generate_bowling_(pin|ball|hall)\\.py$" <<< "$FILES"; then
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "hall=true" >> "$GITHUB_OUTPUT"
+            echo "any=true" >> "$GITHUB_OUTPUT"
+          elif grep -Eq "^blender/generate_bowling_(pin|ball|hall)\\.py$|^\\.github/workflows/build-bowling-hall\\.yml$" <<< "$FILES"; then
             echo "any=true" >> "$GITHUB_OUTPUT"
           else
             echo "any=false" >> "$GITHUB_OUTPUT"
