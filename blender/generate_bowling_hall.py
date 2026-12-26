@@ -1888,7 +1888,16 @@ def main():
                    (0.28, 0.38))
     green_inset = material("Walls | deep green panel inlay", (0.018, 0.055, 0.038), 0.56, 0.04)
     brass = material("Decor | aged brass", (0.43, 0.27, 0.105), 0.29, 0.72)
-    poster_paper = material("Decor | aged poster paper", (0.54, 0.39, 0.22), 0.82, 0.0)
+    # One shared warm cream stock keeps every vintage poster the same beige,
+    # including panels farther from the wall sconces.
+    poster_paper = material(
+        "Decor | uniform warm beige poster stock",
+        (0.64, 0.49, 0.32),
+        0.78,
+        0.0,
+        (0.38, 0.25, 0.13),
+        0.18,
+    )
     poster_ink = material("Decor | warm ivory lettering", (0.88, 0.72, 0.48), 0.62, 0.0)
     trophy_gold = material("Decor | trophy gold", (0.62, 0.39, 0.12), 0.22, 0.78)
     warm_glow = material("Lighting | warm opal glow", (0.95, 0.66, 0.34), 0.24, 0.0,
@@ -2071,15 +2080,8 @@ def main():
             0.018,
         )
 
-    # A slim metal lintel forms the top edge of each pin-height opening.
-    for i, x in enumerate(lane_centers):
-        cube(
-            "Pinsetter_Opening_Header_%02d" % (i + 1),
-            (x, rear_wall_center_y, PINSETTER_OPENING_TOP_Z + PINSETTER_HEADER_HEIGHT * 0.5),
-            (LANE_PITCH - 0.075, 0.25, PINSETTER_HEADER_HEIGHT),
-            metal,
-            0.018,
-        )
+    # No exposed metal cross-beam above the openings. The upper wall starts
+    # directly at the opening height and provides the clean finished edge.
 
     # Four mirrored lounge groups behind the ball returns.
     # Each group has a left and right L-shaped sofa facing inward toward a shared table.
