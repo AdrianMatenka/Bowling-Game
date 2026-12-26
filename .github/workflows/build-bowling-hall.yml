@@ -7,6 +7,7 @@ on:
     paths:
       - blender/generate_bowling_pin.py
       - blender/generate_bowling_ball.py
+      - blender/generate_bowling_hall.py
 
 permissions:
   contents: write
@@ -54,6 +55,10 @@ jobs:
         with:
           version: "5.3"
 
+      - name: Bake the hall PBR materials and export the Godot environment
+        if: steps.changed.outputs.hall == 'true'
+        run: blender --background --python blender/generate_bowling_hall.py
+
       - name: Bake the pin materials and export the Godot model
         if: steps.changed.outputs.pin == 'true'
         run: blender --background --python blender/generate_bowling_pin.py
@@ -61,6 +66,17 @@ jobs:
       - name: Generate the five editable bowling ball variants and baked GLB exports
         if: steps.changed.outputs.ball == 'true'
         run: blender --background --python blender/generate_bowling_ball.py
+
+      - name: Attach the baked hall Blender source and Godot export
+        if: steps.changed.outputs.hall == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: bowling-hall-baked-pbr
+          path: |
+            assets/models/bowling_hall.blend
+            assets/models/bowling_hall.glb
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Attach generated Blender files to this run
         if: steps.changed.outputs.any == 'true'
@@ -85,6 +101,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PIN_CHANGED: ${{ steps.changed.outputs.pin }}
           BALL_CHANGED: ${{ steps.changed.outputs.ball }}
+          HALL_CHANGED: ${{ steps.changed.outputs.hall }}
         run: |
           python3 - <<'PY'
           import base64
@@ -118,6 +135,8 @@ jobs:
                   "assets/models/bowling_ball_copper.glb",
                   "assets/models/bowling_ball_emerald.glb",
               ))
+          if os.environ.get("HALL_CHANGED", "false").lower() == "true":
+              paths.append("assets/models/bowling_hall.glb")
           if not paths:
               print("No Blender asset source changed; skipping upload.")
               raise SystemExit(0)
