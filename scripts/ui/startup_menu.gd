@@ -842,8 +842,7 @@ func _build_graphics_settings_page(parent: Control) -> void:
 		60.0,
 		100.0,
 		5.0,
-		func(value: float) -> void:
-			AudioManager.set_graphics_render_scale(value / 100.0),
+		_on_graphics_render_scale_changed,
 		"%"
 	)
 	_add_settings_slider(
@@ -854,8 +853,7 @@ func _build_graphics_settings_page(parent: Control) -> void:
 		0.0,
 		1.5,
 		0.05,
-		func(value: float) -> void:
-			AudioManager.set_graphics_ssao_intensity(value),
+		_on_graphics_ssao_intensity_changed,
 		""
 	)
 	_add_graphics_toggle(
@@ -863,8 +861,7 @@ func _build_graphics_settings_page(parent: Control) -> void:
 		"SSAO – cienie kontaktowe",
 		"Lepsza głębia w narożnikach, przy meblach i przy elementach torów.",
 		AudioManager.graphics_ssao_enabled,
-		func(value: bool) -> void:
-			AudioManager.set_graphics_ssao_enabled(value)
+		_on_graphics_ssao_toggled
 	)
 	var supports_forward_plus := renderer_method == "forward_plus"
 	_add_graphics_toggle(
@@ -872,8 +869,7 @@ func _build_graphics_settings_page(parent: Control) -> void:
 		"SSR – odbicia ekranowe",
 		"Odbicia na wypolerowanych torach i kulach. Wymaga renderera Forward+.",
 		AudioManager.graphics_ssr_enabled,
-		func(value: bool) -> void:
-			AudioManager.set_graphics_ssr_enabled(value),
+		_on_graphics_ssr_toggled,
 		not supports_forward_plus
 	)
 	_add_graphics_toggle(
@@ -881,16 +877,14 @@ func _build_graphics_settings_page(parent: Control) -> void:
 		"Glow – poświata świateł",
 		"Delikatna poświata lamp i podświetlonych elementów.",
 		AudioManager.graphics_glow_enabled,
-		func(value: bool) -> void:
-			AudioManager.set_graphics_glow_enabled(value)
+		_on_graphics_glow_toggled
 	)
 	_add_graphics_toggle(
 		custom_section,
 		"Volumetric Fog – mgła wolumetryczna",
 		"Subtelne smugi światła. Efekt jest wymagający i dostępny w Forward+.",
 		AudioManager.graphics_volumetric_fog_enabled,
-		func(value: bool) -> void:
-			AudioManager.set_graphics_volumetric_fog_enabled(value),
+		_on_graphics_fog_toggled,
 		not supports_forward_plus
 	)
 
@@ -1399,6 +1393,30 @@ func _add_settings_slider(
 		value_label.text = "%s%s" % [str(snappedf(value, step)), suffix]
 		on_changed.call(value)
 	)
+
+
+func _on_graphics_render_scale_changed(value: float) -> void:
+	AudioManager.set_graphics_render_scale(value / 100.0)
+
+
+func _on_graphics_ssao_intensity_changed(value: float) -> void:
+	AudioManager.set_graphics_ssao_intensity(value)
+
+
+func _on_graphics_ssao_toggled(value: bool) -> void:
+	AudioManager.set_graphics_ssao_enabled(value)
+
+
+func _on_graphics_ssr_toggled(value: bool) -> void:
+	AudioManager.set_graphics_ssr_enabled(value)
+
+
+func _on_graphics_glow_toggled(value: bool) -> void:
+	AudioManager.set_graphics_glow_enabled(value)
+
+
+func _on_graphics_fog_toggled(value: bool) -> void:
+	AudioManager.set_graphics_volumetric_fog_enabled(value)
 
 
 func _on_dead_zone_slider_changed(value: float) -> void:
