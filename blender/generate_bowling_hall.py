@@ -249,6 +249,47 @@ def restore_procedural_links(detached):
 
 
 
+def ensure_mesh_material_assignments(mesh_objects):
+    """Fill any unassigned mesh material slots before saving or baking the hall."""
+    fallback_by_keyword = (
+        (("lane", "approach", "runout", "ramp"), "Lane | premium honey maple"),
+        (("gutter", "separator", "steel", "metal", "rack"), "Structure | brushed satin steel"),
+        (("wall", "panel", "poster", "sign"), "Walls | warm fine plaster"),
+    )
+    fallback_default = "Structure | textured charcoal powder coat"
+    repaired = []
+    for obj in mesh_objects:
+        if not obj.data.materials:
+            material_name = fallback_default
+            lower_name = obj.name.lower()
+            for keywords, candidate in fallback_by_keyword:
+                if any(keyword in lower_name for keyword in keywords):
+                    material_name = candidate
+                    break
+            fallback = bpy.data.materials.get(material_name)
+            if fallback is None:
+                raise RuntimeError("Missing fallback material: " + material_name)
+            obj.data.materials.append(fallback)
+            repaired.append(obj.name)
+        else:
+            for index, slot_material in enumerate(obj.data.materials):
+                if slot_material is None:
+                    obj.data.materials[index] = bpy.data.materials.get(fallback_default)
+                    repaired.append(obj.name)
+        valid_slots = len(obj.data.materials)
+        if valid_slots == 0:
+            raise RuntimeError("Mesh has no material after repair: " + obj.name)
+        for polygon in obj.data.polygons:
+            if polygon.material_index >= valid_slots:
+                polygon.material_index = 0
+                repaired.append(obj.name)
+    if repaired:
+        print("Repaired missing mesh material assignments:", sorted(set(repaired)))
+    else:
+        print("Material audit passed: every hall mesh has valid material assignments.")
+    return sorted(set(repaired))
+
+
 def collect_mesh_materials(mesh_objects):
     """Return unique node materials used by bakeable mesh objects."""
     materials = {}
@@ -2216,6 +2257,13 @@ def main():
     for y in (-5.8, 0.4, 7.0, 13.8):
         for x in pendant_xs:
             make_classic_pendant_light(x, y, brass, dark, warm_glow)
+
+    # Audit every mesh before saving so the editable source and baked GLB
+    # never contain geometry with empty or invalid material assignments.
+    ensure_mesh_material_assignments([
+        obj for obj in bpy.context.scene.objects
+        if obj.type == "MESH" and len(obj.data.polygons) > 0
+    ])
 
     # Save the editable source first: it keeps the original procedural materials intact.
     # Static pin instances intentionally keep their origin at the base.
