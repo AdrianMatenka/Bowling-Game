@@ -1459,6 +1459,131 @@ def make_wall_art_panel(x, y, z, facing, frame_mat, panel_mat, accent_mat, title
     make_wall_text("STRIKE", (text_x, y, z + 0.12), text_horizontal, text_normal, 0.30, title_mat, "Poster_Title")
     make_wall_text("BOWL  •  PLAY  •  REPEAT", (text_x, y, z - 0.24), text_horizontal, text_normal, 0.095, accent_mat, "Poster_Subtitle")
 
+def make_classic_wainscoting(side, walnut_mat, inset_mat, brass_mat):
+    """Traditional walnut lower-wall panelling with restrained brass trim."""
+    wall_x = ROOM_LEFT_X if side > 0 else ROOM_RIGHT_X
+    face_x = wall_x + side * 0.145
+    detail_x = face_x + side * 0.035
+    start_y = ROOM_BACK_Y + 0.45
+    end_y = ROOM_FRONT_Y - 0.45
+    panel_length = end_y - start_y
+    center_y = (start_y + end_y) * 0.5
+
+    cube("Classic_Wainscot_Backboard", (detail_x, center_y, 0.72),
+         (0.075, panel_length, 1.34), walnut_mat, 0.025)
+    for z, height, mat in (
+        (0.15, 0.12, walnut_mat),
+        (0.72, 0.075, brass_mat),
+        (1.34, 0.13, walnut_mat),
+        (1.42, 0.025, brass_mat),
+    ):
+        cube("Classic_Wainscot_Long_Rail", (detail_x + side * 0.045, center_y, z),
+             (0.035, panel_length, height), mat, 0.012)
+
+    bay_pitch = 1.62
+    bay_count = int(panel_length / bay_pitch)
+    for index in range(bay_count + 1):
+        y = start_y + index * bay_pitch
+        cube("Classic_Wainscot_Stile", (detail_x + side * 0.05, y, 0.76),
+             (0.075, 0.065, 1.02), walnut_mat, 0.018)
+    for index in range(bay_count):
+        y = start_y + (index + 0.5) * bay_pitch
+        cube("Classic_Wainscot_Inset", (detail_x + side * 0.062, y, 0.76),
+             (0.018, bay_pitch - 0.27, 0.77), inset_mat, 0.018)
+        for z in (0.36, 1.16):
+            cube("Classic_Wainscot_Inset_Trim", (detail_x + side * 0.075, y, z),
+                 (0.014, bay_pitch - 0.42, 0.018), brass_mat, 0.006)
+
+
+def make_classic_wall_sconce(side, y, brass_mat, glow_mat):
+    """An antique-brass wall light with a warm opal globe."""
+    wall_x = ROOM_LEFT_X if side > 0 else ROOM_RIGHT_X
+    plate_x = wall_x + side * 0.155
+    cube("Classic_Wall_Sconce_Backplate", (plate_x, y, 2.55),
+         (0.045, 0.22, 0.34), brass_mat, 0.025)
+    cylinder_between("Classic_Wall_Sconce_Arm",
+                     (plate_x + side * 0.02, y, 2.53),
+                     (plate_x + side * 0.22, y, 2.53), 0.025, brass_mat)
+    cylinder_between("Classic_Wall_Sconce_Globe_Collar",
+                     (plate_x + side * 0.22, y, 2.62),
+                     (plate_x + side * 0.25, y, 2.62), 0.06, brass_mat)
+    sphere("Classic_Wall_Sconce_Opal_Globe",
+           (plate_x + side * 0.27, y, 2.62), 0.115, glow_mat)
+
+
+def make_classic_wall_poster(side, y, heading, subtitle, frame_mat, paper_mat, brass_mat, ink_mat):
+    """A framed vintage bowling-club poster above the wood panelling."""
+    wall_x = ROOM_LEFT_X if side > 0 else ROOM_RIGHT_X
+    frame_x = wall_x + side * 0.17
+    face_x = wall_x + side * 0.247
+    text_x = wall_x + side * 0.272
+    z = 2.78
+    cube("Classic_Poster_Frame", (frame_x, y, z), (0.14, 1.60, 1.86), frame_mat, 0.035)
+    cube("Classic_Poster_Paper", (face_x, y, z), (0.025, 1.39, 1.64), paper_mat, 0.012)
+    for z_offset in (-0.64, 0.64):
+        cube("Classic_Poster_Brass_Rule", (text_x, y, z + z_offset),
+             (0.012, 1.20, 0.025), brass_mat, 0.006)
+    make_wall_text(heading, (text_x + side * 0.012, y, z + 0.24),
+                   (0, side, 0), (side, 0, 0), 0.19, ink_mat, "Classic_Poster_Heading")
+    sphere("Classic_Poster_Bowling_Ball_Icon",
+           (text_x + side * 0.018, y, z - 0.12), 0.095, frame_mat)
+    make_wall_text(subtitle, (text_x + side * 0.014, y, z - 0.48),
+                   (0, side, 0), (side, 0, 0), 0.075, ink_mat, "Classic_Poster_Subtitle")
+
+
+def make_classic_trophy_case(side, y, walnut_mat, brass_mat, trophy_mat):
+    """An open-front, wood-framed trophy cabinet with brass cups."""
+    wall_x = ROOM_LEFT_X if side > 0 else ROOM_RIGHT_X
+    cabinet_x = wall_x + side * 0.17
+    face_x = wall_x + side * 0.245
+    center_z = 2.72
+    cube("Classic_Trophy_Case_Back", (cabinet_x, y, center_z),
+         (0.13, 1.92, 1.82), walnut_mat, 0.025)
+    for offset in (-0.91, 0.91):
+        cube("Classic_Trophy_Case_Side", (face_x, y + offset, center_z),
+             (0.09, 0.09, 1.84), brass_mat, 0.018)
+    for z in (1.82, 3.62):
+        cube("Classic_Trophy_Case_Rail", (face_x, y, z),
+             (0.09, 1.90, 0.09), brass_mat, 0.018)
+    for shelf_z in (2.30, 2.88, 3.43):
+        cube("Classic_Trophy_Case_Shelf", (face_x - side * 0.025, y, shelf_z),
+             (0.16, 1.72, 0.045), brass_mat, 0.012)
+        for offset in (-0.48, 0.0, 0.48):
+            trophy_y = y + offset
+            base_z = shelf_z + 0.045
+            cube("Classic_Trophy_Base", (face_x + side * 0.04, trophy_y, base_z + 0.035),
+                 (0.08, 0.17, 0.07), walnut_mat, 0.008)
+            cylinder_between("Classic_Trophy_Stem",
+                             (face_x + side * 0.04, trophy_y, base_z + 0.07),
+                             (face_x + side * 0.04, trophy_y, base_z + 0.19),
+                             0.018, trophy_mat)
+            bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=0.065, radius2=0.105,
+                                            depth=0.12,
+                                            location=(face_x + side * 0.04, trophy_y, base_z + 0.25))
+            cup = bpy.context.object
+            cup.name = "Classic_Trophy_Cup"
+            cup.data.materials.append(trophy_mat)
+
+
+def make_classic_side_wall_decor(walnut_mat, inset_mat, brass_mat, glow_mat,
+                                 paper_mat, ink_mat, trophy_mat):
+    """Give both long walls the traditional bowling-club treatment."""
+    for side in (1, -1):
+        make_classic_wainscoting(side, walnut_mat, inset_mat, brass_mat)
+        for y, heading, subtitle in (
+            (-7.7, "LEAGUE NIGHT", "BOWL WITH FRIENDS"),
+            (4.2, "STRIKE CLUB", "EST. 1978"),
+            (15.0, "BOWLING CLASSICS", "GOOD TIMES"),
+        ):
+            make_classic_wall_poster(side, y, heading, subtitle,
+                                     walnut_mat, paper_mat, brass_mat, ink_mat)
+        case_y = -1.5 if side > 0 else 9.0
+        make_classic_trophy_case(side, case_y, walnut_mat, brass_mat, trophy_mat)
+        for y in (-10.5, -4.5, 2.3, 8.9, 17.0):
+            if abs(y - case_y) > 1.7:
+                make_classic_wall_sconce(side, y, brass_mat, glow_mat)
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     bpy.ops.object.select_all(action="SELECT")
@@ -1493,9 +1618,28 @@ def main():
     wall = material("Walls | warm fine plaster", (0.48, 0.45, 0.40), 0.82)
     add_noise_finish(wall, 38.0, 0.12, 0.010, (0.76, 0.90),
                      ((0.39, 0.37, 0.33), (0.53, 0.49, 0.43)))
-    brick = material("Columns | warm textured brick", (0.30, 0.105, 0.065), 0.86)
-    add_noise_finish(brick, 24.0, 0.26, 0.022, (0.78, 0.94),
-                     ((0.20, 0.065, 0.042), (0.38, 0.15, 0.095)))
+    brick = material("Back wall | deep oxblood plaster", (0.19, 0.035, 0.045), 0.82)
+    add_noise_finish(brick, 42.0, 0.10, 0.008, (0.78, 0.92),
+                     ((0.145, 0.022, 0.030), (0.235, 0.055, 0.060)))
+
+    heritage_green = material("Walls | heritage forest green", (0.045, 0.105, 0.072), 0.84)
+    add_noise_finish(heritage_green, 34.0, 0.08, 0.006, (0.78, 0.92),
+                     ((0.025, 0.070, 0.048), (0.070, 0.145, 0.095)))
+    walnut_panelling = material("Walls | dark walnut panelling", (0.095, 0.038, 0.019), 0.32, 0.08)
+    add_wood_grain(walnut_panelling,
+                   ((0.045, 0.017, 0.009), (0.085, 0.032, 0.016), (0.14, 0.060, 0.027)),
+                   (0.28, 0.38))
+    green_inset = material("Walls | deep green panel inlay", (0.018, 0.055, 0.038), 0.56, 0.04)
+    brass = material("Decor | aged brass", (0.43, 0.27, 0.105), 0.29, 0.72)
+    poster_paper = material("Decor | aged poster paper", (0.54, 0.39, 0.22), 0.82, 0.0)
+    poster_ink = material("Decor | warm ivory lettering", (0.88, 0.72, 0.48), 0.62, 0.0)
+    trophy_gold = material("Decor | trophy gold", (0.62, 0.39, 0.12), 0.22, 0.78)
+    warm_glow = material("Lighting | warm opal glow", (0.95, 0.66, 0.34), 0.24, 0.0,
+                         (1.0, 0.46, 0.16), 1.5)
+    brand_gold = material("Branding | vintage warm gold", (0.82, 0.59, 0.29), 0.34, 0.28,
+                          (0.85, 0.43, 0.13), 0.55)
+    brand_cream = material("Branding | warm cream", (0.88, 0.76, 0.54), 0.52, 0.0,
+                            (0.78, 0.45, 0.19), 0.30)
     ceiling = material("Ceiling | midnight acoustic panels", (0.018, 0.021, 0.029), 0.92)
     add_noise_finish(ceiling, 68.0, 0.16, 0.012, (0.82, 0.96),
                      ((0.012, 0.015, 0.022), (0.030, 0.035, 0.047)))
@@ -1561,8 +1705,8 @@ def main():
         brick,
         0.018,
     )
-    cube("Left_Wall", (ROOM_LEFT_X, ROOM_CENTER_Y, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), wall, 0.04)
-    cube("Right_Wall", (ROOM_RIGHT_X, ROOM_CENTER_Y, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), wall, 0.04)
+    cube("Left_Wall", (ROOM_LEFT_X, ROOM_CENTER_Y, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), heritage_green, 0.04)
+    cube("Right_Wall", (ROOM_RIGHT_X, ROOM_CENTER_Y, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), heritage_green, 0.04)
     # The front wall moves out with the extended lounge floor; the original rear wall is fixed.
     cube("Front_Wall", (ROOM_CENTER_X, ROOM_FRONT_Y, (ROOM_HEIGHT - 0.7) / 2),
          (ROOM_WIDTH, 0.25, ROOM_HEIGHT - 0.7), wall, 0.04)
@@ -1610,7 +1754,7 @@ def main():
         for side in (-1, 1):
             gx = x + side * (LANE_WIDTH / 2 + GUTTER_WIDTH / 2)
             make_gutter("Pin_Runout_Gutter_%02d" % (i + 1), gx, PIN_RUNOUT_END_Y, -9.0, gutter)
-        make_pinsetter_recess(x, i + 1, metal, dark, cyan, wood)
+        make_pinsetter_recess(x, i + 1, metal, dark, brand_gold, wood)
         # Decorative pins on the six inactive lanes; lane 4 uses live Godot rigid bodies.
         if i != CENTER_LANE:
             for row in range(4):
@@ -1724,7 +1868,7 @@ def main():
     for i, x in enumerate(lane_centers):
         make_monitor(x, 2.9, 4.12, dark, screen, cyan, pink)
 
-    # Branded treatment remains above the new pinsetter openings.
+    # Vintage branding above the pinsetter openings.
     backwall_text_horizontal = (-1, 0, 0)
     backwall_text_normal = (0, 1, 0)
     make_wall_text(
@@ -1733,7 +1877,7 @@ def main():
         backwall_text_horizontal,
         backwall_text_normal,
         0.82,
-        cyan,
+        brand_gold,
         "Main_Backwall_Sign",
     )
     make_wall_text(
@@ -1742,16 +1886,19 @@ def main():
         backwall_text_horizontal,
         backwall_text_normal,
         0.20,
-        pink,
+        brand_cream,
         "Main_Backwall_Tagline",
     )
-    # Side walls use a single uninterrupted plaster surface without wall-mounted posters.
 
-    # Both side walls intentionally stay as smooth, uninterrupted plaster planes.\n
+    # Traditional walnut, forest-green, brass, posters and trophy cabinets.
+    make_classic_side_wall_decor(
+        walnut_panelling, green_inset, brass, warm_glow,
+        poster_paper, poster_ink, trophy_gold,
+    )
 
     # Recessed ceiling light housings are geometry only; real lighting is added in Godot.
-    diffuser = material("Lighting | frosted opal diffuser", (0.78, 0.82, 0.84), 0.28, 0.0,
-                        (0.72, 0.82, 1.0), 1.2)
+    diffuser = material("Lighting | warm frosted opal diffuser", (0.86, 0.70, 0.48), 0.30, 0.0,
+                        (1.0, 0.52, 0.22), 0.95)
     for y in (-9.0, -4.0, 1.0, 6.0, 11.0, 16.5):
         for x in (-4.2, -1.4, 1.4, 4.2, 6.0):
             cube("Ceiling_Light_Housing", (x, y, 5.015), (1.15, 0.62, 0.045), metal, 0.035)
