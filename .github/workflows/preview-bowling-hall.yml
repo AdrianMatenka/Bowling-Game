@@ -1,7 +1,11 @@
 name: Preview Bowling Hall Blender File
 
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - development
+    paths:
+      - blender/generate_bowling_hall.py
 
 permissions:
   contents: read
