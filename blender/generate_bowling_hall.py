@@ -24,13 +24,18 @@ OUT = ROOT / "assets" / "models"
 BLEND_PATH = OUT / "bowling_hall.blend"
 GLB_PATH = OUT / "bowling_hall.glb"
 
-LANE_COUNT = 7
+LANE_COUNT = 8
 LANE_PITCH = 1.52
 LANE_WIDTH = 1.05
 GUTTER_WIDTH = 0.235
 LANE_LENGTH = 18.0
 APPROACH_LENGTH = 4.5
-ROOM_WIDTH = 12.6
+# Extend the hall by one lane on the visible left (+X) side.
+# Keep the original seven lanes at exactly the same X coordinates.
+ROOM_WIDTH = 12.6 + LANE_PITCH
+ROOM_CENTER_X = LANE_PITCH / 2
+ROOM_LEFT_X = ROOM_CENTER_X - ROOM_WIDTH / 2
+ROOM_RIGHT_X = ROOM_CENTER_X + ROOM_WIDTH / 2
 ROOM_LENGTH = 29.0
 ROOM_HEIGHT = 5.2
 CENTER_LANE = 3
@@ -987,25 +992,25 @@ def main():
         add_coat(ball_mat, 0.42, 0.12)
 
     # Architectural shell.
-    cube("Hall_Floor", (0, 0, -0.22), (ROOM_WIDTH, ROOM_LENGTH, 0.42), floor, 0.08)
-    cube("Hall_Ceiling", (0, 0, ROOM_HEIGHT), (ROOM_WIDTH, ROOM_LENGTH, 0.32), ceiling, 0.06)
-    cube("Back_Wall", (0, -ROOM_LENGTH / 2, ROOM_HEIGHT / 2), (ROOM_WIDTH, 0.25, ROOM_HEIGHT), wall, 0.04)
-    cube("Left_Wall", (-ROOM_WIDTH / 2, 0, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), wall, 0.04)
-    cube("Right_Wall", (ROOM_WIDTH / 2, 0, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), wall, 0.04)
+    cube("Hall_Floor", (ROOM_CENTER_X, 0, -0.22), (ROOM_WIDTH, ROOM_LENGTH, 0.42), floor, 0.08)
+    cube("Hall_Ceiling", (ROOM_CENTER_X, 0, ROOM_HEIGHT), (ROOM_WIDTH, ROOM_LENGTH, 0.32), ceiling, 0.06)
+    cube("Back_Wall", (ROOM_CENTER_X, -ROOM_LENGTH / 2, ROOM_HEIGHT / 2), (ROOM_WIDTH, 0.25, ROOM_HEIGHT), wall, 0.04)
+    cube("Left_Wall", (ROOM_LEFT_X, 0, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), wall, 0.04)
+    cube("Right_Wall", (ROOM_RIGHT_X, 0, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), wall, 0.04)
     # Close the previously open front side of the hall. The existing lintel remains
     # as a separate top beam, while the wall meets it without overlapping geometry.
-    cube("Front_Wall", (0, ROOM_LENGTH / 2, (ROOM_HEIGHT - 0.7) / 2),
+    cube("Front_Wall", (ROOM_CENTER_X, ROOM_LENGTH / 2, (ROOM_HEIGHT - 0.7) / 2),
          (ROOM_WIDTH, 0.25, ROOM_HEIGHT - 0.7), wall, 0.04)
-    cube("Front_Wall_Lintel", (0, ROOM_LENGTH / 2, ROOM_HEIGHT - 0.35), (ROOM_WIDTH, 0.25, 0.7), wall, 0.04)
+    cube("Front_Wall_Lintel", (ROOM_CENTER_X, ROOM_LENGTH / 2, ROOM_HEIGHT - 0.35), (ROOM_WIDTH, 0.25, 0.7), wall, 0.04)
 
-    # Seven fixed lanes, plus one continuous, flat wooden approach zone.
-    # The approach is shared across all lanes so there are no metal channels or
-    # raised edge trims where players stand and release the ball.
+    # Eight fixed lanes, plus one continuous, flat wooden approach zone.
+    # The original seven lane positions stay fixed; the eighth is added on +X.
+    # The approach expands to cover the added lane while retaining the old right edge.
     lane_centers = [(i - CENTER_LANE) * LANE_PITCH for i in range(LANE_COUNT)]
-    approach_width = 11.8
+    approach_width = 11.8 + LANE_PITCH
     cube(
         "Approach_Floor",
-        (0, 11.25, 0.155),
+        (ROOM_CENTER_X, 11.25, 0.155),
         (approach_width, APPROACH_LENGTH, 0.11),
         approach,
         0.025,
@@ -1048,48 +1053,50 @@ def main():
 
 
     # Ball collection pit behind the pin decks: recessed dark trough and return machinery.
-    cube("Ball_Pit_Recess", (0, -11.15, -0.02), (10.4, 2.35, 0.16), dark, 0.06)
-    cube("Ball_Pit_Back_Housing", (0, -12.45, 0.62), (10.2, 0.42, 1.15), dark, 0.08)
-    cube("Ball_Pit_Conveyor", (0, -11.25, 0.12), (9.8, 1.85, 0.10), metal, 0.025)
-    for x in (-4.7, -3.2, -1.6, 0.0, 1.6, 3.2, 4.7):
+    cube("Ball_Pit_Recess", (ROOM_CENTER_X, -11.15, -0.02), (10.4 + LANE_PITCH, 2.35, 0.16), dark, 0.06)
+    cube("Ball_Pit_Back_Housing", (ROOM_CENTER_X, -12.45, 0.62), (10.2 + LANE_PITCH, 0.42, 1.15), dark, 0.08)
+    cube("Ball_Pit_Conveyor", (ROOM_CENTER_X, -11.25, 0.12), (9.8 + LANE_PITCH, 1.85, 0.10), metal, 0.025)
+    for x in (-4.7, -3.2, -1.6, 0.0, 1.6, 3.2, 4.7, 6.3):
         cylinder_between("Ball_Pit_Roller", (x, -12.0, 0.24), (x, -10.55, 0.24), 0.055, metal)
     # A low rear lip visually hides the end of the ball channel.
-    cube("Ball_Pit_Lip", (0, -10.05, 0.32), (10.3, 0.16, 0.55), dark, 0.035)
+    cube("Ball_Pit_Lip", (ROOM_CENTER_X, -10.05, 0.32), (10.3 + LANE_PITCH, 0.16, 0.55), dark, 0.035)
 
     # Monitor row, one display per lane, with a matching overhead support beam.
-    cube("Monitor_Support_Beam", (0, 3.2, 4.72), (10.4, 0.16, 0.16), metal, 0.035)
+    cube("Monitor_Support_Beam", (ROOM_CENTER_X, 3.2, 4.72), (10.4 + LANE_PITCH, 0.16, 0.16), metal, 0.035)
     for i, x in enumerate(lane_centers):
         make_monitor(x, 2.9, 4.12, dark, screen, cyan, pink)
 
     # Brick piers and wall trims add scale and break up the large blank surfaces.
     for y in (-10.7, -4.5, 2.0, 8.5, 13.5):
-        for x in (-ROOM_WIDTH / 2 + 0.22, ROOM_WIDTH / 2 - 0.22):
+        for x in (ROOM_LEFT_X + 0.22, ROOM_RIGHT_X - 0.22):
             cube("Brick_Pier", (x, y, 2.4), (0.24, 0.55, 4.8), brick, 0.025)
-    cube("Rear_Wall_Trim", (0, -14.35, 3.1), (11.8, 0.08, 0.18), metal, 0.02)
+    cube("Rear_Wall_Trim", (ROOM_CENTER_X, -14.35, 3.1), (11.8 + LANE_PITCH, 0.08, 0.18), metal, 0.02)
 
     # Branded wall treatments: illuminated feature sign and framed lane posters.
     # Back-wall lettering faces the approach and compensates for the
     # hall's 180-degree rotation in main.tscn.
     backwall_text_horizontal = (-1, 0, 0)
     backwall_text_normal = (0, 1, 0)
-    make_wall_text("STRIKE ZONE", (0, -14.30, 3.75), backwall_text_horizontal, backwall_text_normal, 0.92, cyan, "Main_Backwall_Sign")
-    make_wall_text("BOWLING  •  FRIENDS  •  GOOD TIMES", (0, -14.29, 3.05), backwall_text_horizontal, backwall_text_normal, 0.22, pink, "Main_Backwall_Tagline")
+    make_wall_text("STRIKE ZONE", (ROOM_CENTER_X, -14.30, 3.75), backwall_text_horizontal, backwall_text_normal, 0.92, cyan, "Main_Backwall_Sign")
+    make_wall_text("BOWLING  •  FRIENDS  •  GOOD TIMES", (ROOM_CENTER_X, -14.29, 3.05), backwall_text_horizontal, backwall_text_normal, 0.22, pink, "Main_Backwall_Tagline")
     for y in (-8.0, -1.5, 5.0, 11.0):
-        make_wall_art_panel(-6.12, y, 3.15, "left", dark, screen, cyan, pink)
-        make_wall_art_panel(6.12, y, 3.15, "right", dark, screen, cyan, pink)
+        make_wall_art_panel(ROOM_LEFT_X + 0.18, y, 3.15, "left", dark, screen, cyan, pink)
+        make_wall_art_panel(ROOM_RIGHT_X - 0.18, y, 3.15, "right", dark, screen, cyan, pink)
 
     # Long continuous accent lines visually tie the wall posters together.
     for side in (-1, 1):
-        wall_x = side * 6.055
+        wall_center_x = ROOM_LEFT_X if side < 0 else ROOM_RIGHT_X
+        inward = 1 if side < 0 else -1
+        wall_x = wall_center_x + inward * 0.245
         cube("Sidewall_Lower_LED_Trim", (wall_x, 0.0, 0.82), (0.035, 26.8, 0.035), cyan, 0.012)
         cube("Sidewall_Upper_LED_Trim", (wall_x, 0.0, 4.55), (0.035, 26.8, 0.035), pink, 0.012)
-        cube("Sidewall_Dark_Wainscot", (side * 6.02, 0.0, 0.48), (0.055, 27.1, 0.72), dark, 0.018)
+        cube("Sidewall_Dark_Wainscot", (wall_center_x + inward * 0.28, 0.0, 0.48), (0.055, 27.1, 0.72), dark, 0.018)
         # Narrow warm-metal slats add texture between the framed posters.
         for slat_y in (-5.0, 1.5, 8.0, 13.0):
             for offset in (-0.34, -0.17, 0.0, 0.17, 0.34):
                 cube(
                     "Sidewall_Decorative_Slat",
-                    (side * 6.005, slat_y + offset, 2.85),
+                    (wall_center_x + inward * 0.295, slat_y + offset, 2.85),
                     (0.055, 0.045, 2.55),
                     metal,
                     0.012,
@@ -1100,7 +1107,7 @@ def main():
     diffuser = material("Lighting | frosted opal diffuser", (0.78, 0.82, 0.84), 0.28, 0.0,
                         (0.72, 0.82, 1.0), 1.2)
     for y in (-9.0, -4.0, 1.0, 6.0, 11.0):
-        for x in (-4.2, -1.4, 1.4, 4.2):
+        for x in (-4.2, -1.4, 1.4, 4.2, 6.0):
             cube("Ceiling_Light_Housing", (x, y, 5.015), (1.15, 0.62, 0.045), metal, 0.035)
             cube("Ceiling_Light_Diffuser", (x, y, 4.985), (1.02, 0.49, 0.018), diffuser, 0.025)
 
