@@ -30,12 +30,28 @@ LANE_WIDTH = 1.05
 GUTTER_WIDTH = 0.235
 LANE_LENGTH = 18.0
 APPROACH_LENGTH = 4.5
-# Extend the hall by one lane on the visible left (+X) side.
-# Keep the original seven lanes at exactly the same X coordinates.
-ROOM_WIDTH = 12.6 + LANE_PITCH
+CENTER_LANE = 3
+
+# Keep only a narrow 10 cm service clearance between the outside gutter lips
+# and the inside face of each side wall. All wall-mounted details use these limits.
 ROOM_CENTER_X = LANE_PITCH / 2
+LANE_CENTER_MIN_X = -CENTER_LANE * LANE_PITCH
+LANE_CENTER_MAX_X = (LANE_COUNT - 1 - CENTER_LANE) * LANE_PITCH
+LANE_GUTTER_HALF_SPAN = (
+    (LANE_CENTER_MAX_X - LANE_CENTER_MIN_X) * 0.5
+    + LANE_WIDTH * 0.5
+    + GUTTER_WIDTH
+)
+ROOM_SIDE_CLEARANCE = 0.10
+ROOM_WALL_THICKNESS = 0.25
+ROOM_WIDTH = 2 * (
+    LANE_GUTTER_HALF_SPAN
+    + ROOM_SIDE_CLEARANCE
+    + ROOM_WALL_THICKNESS * 0.5
+)
 ROOM_LEFT_X = ROOM_CENTER_X - ROOM_WIDTH / 2
 ROOM_RIGHT_X = ROOM_CENTER_X + ROOM_WIDTH / 2
+
 # Extend only the lounge/front side of the hall. The rear wall remains at Y=-14.5 m.
 ROOM_FRONT_EXTENSION = 4.5
 ROOM_LENGTH = 29.0 + ROOM_FRONT_EXTENSION
@@ -43,7 +59,6 @@ ROOM_CENTER_Y = ROOM_FRONT_EXTENSION / 2
 ROOM_BACK_Y = ROOM_CENTER_Y - ROOM_LENGTH / 2
 ROOM_FRONT_Y = ROOM_CENTER_Y + ROOM_LENGTH / 2
 ROOM_HEIGHT = 5.2
-CENTER_LANE = 3
 
 def material(name, color, roughness=0.5, metallic=0.0, emission=None, emission_strength=0.0):
     m = bpy.data.materials.new(name)
@@ -1528,13 +1543,29 @@ def main():
                     py = -7.70 - row * 0.28
                     make_pin("Static_Pin_Lane_%02d" % (i + 1), (px, py, 0.215), white, red)
 
-        # Low separators run BETWEEN the lanes, alongside the gutters.
-        # They stop before the pin deck and approach, so they never obstruct the throw.
+        # The divider sits exactly on the meeting line of the two neighbouring
+        # gutter lips and runs flush from the pin deck start to the foul-line end.
         if i < LANE_COUNT - 1:
-            divider_x = x + LANE_PITCH / 2
-            # Low, rounded lane dividers: a subtle guide rather than tall walls.
-            cube("Lane_Separator", (divider_x, 0.0, 0.275), (0.050, 17.6, 0.13), dark, 0.020)
-            cube("Lane_Separator_Cap", (divider_x, 0.0, 0.3525), (0.072, 17.6, 0.025), metal, 0.012)
+            divider_x = x + LANE_WIDTH / 2 + GUTTER_WIDTH
+            divider_start_y = -LANE_LENGTH / 2
+            divider_end_y = LANE_LENGTH / 2
+            divider_length = divider_end_y - divider_start_y
+            divider_center_y = (divider_start_y + divider_end_y) * 0.5
+            # The lower edge slightly overlaps the gutter lips so no dark slit remains.
+            cube(
+                "Lane_Separator",
+                (divider_x, divider_center_y, 0.250),
+                (0.050, divider_length, 0.120),
+                dark,
+                0.012,
+            )
+            cube(
+                "Lane_Separator_Cap",
+                (divider_x, divider_center_y, 0.315),
+                (0.078, divider_length, 0.022),
+                metal,
+                0.010,
+            )
         # Keep ball racks on alternating lanes only: 1, 3, 5 and 7 from the left.
         if i % 2 == 0:
             make_ball_rack(x + 0.78, 12.35, metal, dark, ball_mats)
