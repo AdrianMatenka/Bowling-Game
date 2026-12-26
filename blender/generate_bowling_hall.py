@@ -777,46 +777,176 @@ def make_pin(name, loc, white, red):
 
 
 def make_ball_rack(x, y, metal, dark, ball_mats):
-    """Build a grounded, three-ball return stand with actual support under each ball."""
-    base_z = 0.07
-    rail_z = 0.315
-    rail_x = 0.078
+    """Build a compact commercial-style five-ball return cradle with rollers and guarded sides."""
     ball_radius = 0.112
+    roller_radius = 0.028
+    roller_z = 0.82
+    ball_offsets = (-0.68, -0.34, 0.0, 0.34, 0.68)
 
-    # The broad foot now sits flush on the room floor instead of hovering above it.
-    cube("BallRack_Base", (x, y, base_z), (0.78, 1.56, 0.16), dark, 0.055)
-    for xx in (x - 0.245, x + 0.245):
-        for yy in (y - 0.58, y + 0.58):
-            cylinder_between("BallRack_Leg", (xx, yy, base_z + 0.08), (xx, yy, rail_z), 0.032, metal)
-
-    # Two padded longitudinal rails sit directly beneath the bowling balls.
-    for xx in (x - rail_x, x + rail_x):
-        cylinder_between(
-            "BallRack_Padded_Support",
-            (xx, y - 0.69, rail_z),
-            (xx, y + 0.69, rail_z),
-            0.043,
-            metal,
+    # Shared accent materials, reused by every return station.
+    led = bpy.data.materials.get("Ball Return | cyan status light")
+    if led is None:
+        led = material(
+            "Ball Return | cyan status light",
+            (0.015, 0.40, 0.62),
+            0.24,
+            0.15,
+            (0.015, 0.58, 0.95),
+            2.2,
         )
-    for yy in (y - 0.70, y + 0.70):
-        cylinder_between("BallRack_End_Stop", (x - 0.20, yy, rail_z), (x + 0.20, yy, rail_z), 0.025, metal)
+    rubber = bpy.data.materials.get("Ball Return | dark roller rubber")
+    if rubber is None:
+        rubber = material("Ball Return | dark roller rubber", (0.018, 0.023, 0.030), 0.68, 0.08)
 
-    # Balls now rest on the two rails instead of floating above the stand.
-    hole_mat = material("Ball | finger-hole recess", (0.009, 0.012, 0.019), 0.94)
-    for i, mat in enumerate(ball_mats[:3]):
-        yy = y - 0.43 + i * 0.43
-        ball_z = rail_z + math.sqrt((ball_radius + 0.043) ** 2 - rail_x ** 2)
-        sphere("BowlingBall_On_Rack_%d" % (i + 1), (x, yy, ball_z), ball_radius, mat)
-        # Three small dark finger-hole details on the side facing the approach.
+    # Heavy floor plinth: its underside sits just above the approach surface (Z=0.21 m).
+    cube("BallRack_Lower_Housing", (x, y, 0.315), (1.02, 2.12, 0.19), dark, 0.075)
+    cube("BallRack_Base_Steel_Trim", (x, y, 0.414), (0.94, 2.02, 0.026), metal, 0.018)
+    cube("BallRack_Base_Inset", (x, y, 0.431), (0.84, 1.92, 0.014), dark, 0.012)
+
+    # Four robust supports and two longitudinal chassis beams carry the upper return tray.
+    for sx in (-0.35, 0.35):
+        for sy in (-0.70, 0.70):
+            cube(
+                "BallRack_Support_Pedestal",
+                (x + sx, y + sy, 0.555),
+                (0.14, 0.15, 0.27),
+                metal,
+                0.028,
+            )
+        cube(
+            "BallRack_Chassis_Beam",
+            (x + sx, y, 0.665),
+            (0.12, 1.72, 0.11),
+            dark,
+            0.025,
+        )
+
+    for sy in (-0.78, 0.78):
+        cube(
+            "BallRack_Crossmember",
+            (x, y + sy, 0.665),
+            (0.78, 0.12, 0.11),
+            metal,
+            0.025,
+        )
+
+    # Recessed tray and one-piece inner liner form a continuous ball channel.
+    cube("BallRack_Tray_Shell", (x, y, 0.735), (0.88, 2.04, 0.15), dark, 0.045)
+    cube("BallRack_Tray_Liner", (x, y, 0.817), (0.72, 1.91, 0.018), metal, 0.012)
+    cube("BallRack_Tray_Rubber_Insert", (x, y, 0.829), (0.61, 1.82, 0.012), rubber, 0.008)
+
+    # Full-height side guards stop the balls from wandering off the return.
+    for side in (-1, 1):
+        sx = x + side * 0.405
+        cube(
+            "BallRack_Side_Guard",
+            (sx, y, 0.945),
+            (0.085, 2.02, 0.36),
+            dark,
+            0.035,
+        )
+        cube(
+            "BallRack_Side_Rail_Cap",
+            (sx, y, 1.132),
+            (0.12, 1.98, 0.035),
+            metal,
+            0.016,
+        )
+        cube(
+            "BallRack_Inner_LED",
+            (x + side * 0.348, y, 0.855),
+            (0.014, 1.72, 0.018),
+            led,
+            0.006,
+        )
+        # Small vertical metal ribs visually tie the side guards to the lower chassis.
+        for sy in (-0.68, 0.0, 0.68):
+            cube(
+                "BallRack_Side_Rib",
+                (x + side * 0.405, y + sy, 0.745),
+                (0.09, 0.045, 0.15),
+                metal,
+                0.012,
+            )
+
+    # Enclosed end housings give the return a finished, manufactured appearance.
+    cube("BallRack_Front_Return_Housing", (x, y + 1.015, 0.535), (0.98, 0.17, 0.59), dark, 0.065)
+    cube("BallRack_Rear_Return_Housing", (x, y - 1.015, 0.505), (0.90, 0.17, 0.53), dark, 0.060)
+    cube("BallRack_Front_Fascia", (x, y + 1.105, 0.565), (0.66, 0.025, 0.25), metal, 0.025)
+    cube("BallRack_Front_Fascia_Inset", (x, y + 1.121, 0.565), (0.55, 0.012, 0.16), dark, 0.014)
+    cube("BallRack_Front_Status_LED", (x, y + 1.13, 0.645), (0.34, 0.012, 0.016), led, 0.006)
+
+    # Fine ventilation slots on the visible fascia.
+    for offset in (-0.16, -0.08, 0.0, 0.08, 0.16):
+        cube(
+            "BallRack_Fascia_Vent",
+            (x + offset, y + 1.13, 0.505),
+            (0.038, 0.012, 0.012),
+            rubber,
+            0.004,
+        )
+
+    # Crosswise rollers are what the balls actually sit on, like a real ball-return track.
+    for index, ball_offset in enumerate(ball_offsets):
+        for roller_offset in (-0.075, 0.075):
+            cylinder_between(
+                "BallRack_Return_Roller",
+                (x - 0.285, y + ball_offset + roller_offset, roller_z),
+                (x + 0.285, y + ball_offset + roller_offset, roller_z),
+                roller_radius,
+                metal,
+                vertices=24,
+            )
+            for side in (-1, 1):
+                cylinder_between(
+                    "BallRack_Roller_End_Collar",
+                    (x + side * 0.286, y + ball_offset + roller_offset, roller_z),
+                    (x + side * 0.302, y + ball_offset + roller_offset, roller_z),
+                    roller_radius * 1.18,
+                    dark,
+                    vertices=20,
+                )
+
+    # Five glossy balls sit in individual roller cradles, with visible finger holes.
+    hole_mat = bpy.data.materials.get("Ball | finger-hole recess")
+    if hole_mat is None:
+        hole_mat = material("Ball | finger-hole recess", (0.009, 0.012, 0.019), 0.94)
+    usable_ball_mats = list(ball_mats[:5]) if ball_mats else []
+    if not usable_ball_mats:
+        raise RuntimeError("Ball return station requires at least one bowling-ball material.")
+
+    ball_z = roller_z + math.sqrt((ball_radius + roller_radius) ** 2 - 0.075 ** 2)
+    for index, ball_offset in enumerate(ball_offsets):
+        mat = usable_ball_mats[index % len(usable_ball_mats)]
+        sphere(
+            "BowlingBall_On_Return_%d" % (index + 1),
+            (x, y + ball_offset, ball_z),
+            ball_radius,
+            mat,
+        )
         for angle in (0.2, 2.3, 4.4):
             sphere(
                 "Ball_FingerHole",
-                (x + ball_radius * 0.88, yy + 0.025 * math.cos(angle), ball_z + 0.025 * math.sin(angle)),
+                (
+                    x + ball_radius * 0.88,
+                    y + ball_offset + 0.025 * math.cos(angle),
+                    ball_z + 0.025 * math.sin(angle),
+                ),
                 0.011,
                 hole_mat,
                 12,
                 8,
             )
+
+    # Small lower status strips and feet finish the unit without cluttering the approach.
+    for side in (-1, 1):
+        cube(
+            "BallRack_Base_LED",
+            (x + side * 0.49, y, 0.335),
+            (0.012, 1.55, 0.018),
+            led,
+            0.005,
+        )
 
 
 def make_pinsetter_recess(x, lane_number, frame_mat, dark_mat, glow_mat):
@@ -1050,7 +1180,7 @@ def main():
             cube("Lane_Separator_Cap", (divider_x, 0.0, 0.3525), (0.072, 17.6, 0.025), metal, 0.012)
         # Keep ball racks on alternating lanes only: 1, 3, 5 and 7 from the left.
         if i % 2 == 0:
-            make_ball_rack(x + 0.78, 12.35, metal, dark, ball_mats[(i % 3):(i % 3) + 3] if i % 3 <= 2 else ball_mats[:3])
+            make_ball_rack(x + 0.78, 12.35, metal, dark, ball_mats)
 
 
     # Ball collection pit behind the pin decks: recessed dark trough and return machinery.
