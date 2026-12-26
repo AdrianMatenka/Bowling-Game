@@ -59,11 +59,18 @@ ROOM_LENGTH = ROOM_FRONT_Y - ROOM_BACK_Y
 ROOM_CENTER_Y = (ROOM_FRONT_Y + ROOM_BACK_Y) * 0.5
 ROOM_HEIGHT = 5.2
 
-# The facade begins just behind the pin formation. Each lane continues through
-# its own recessed pinsetter bay to a dedicated ball/pin collection pit.
+# The facade begins just behind the pin formation. The service openings are
+# deliberately low: only 8 cm of clearance above a regulation-height pin.
 BACK_WALL_FACE_Y = -7.25
 PIN_RUNOUT_END_Y = -10.20
 PINSETTER_REAR_Y = -12.48
+PIN_HEIGHT_M = 15.0 * 0.0254
+LANE_DECK_BOTTOM_Z = 0.10
+LANE_DECK_TOP_Z = 0.21
+PINSETTER_OPENING_BOTTOM_Z = LANE_DECK_BOTTOM_Z
+PINSETTER_OPENING_TOP_Z = LANE_DECK_TOP_Z + PIN_HEIGHT_M + 0.08
+PINSETTER_HEADER_HEIGHT = 0.08
+PINSETTER_BAY_TOP_Z = PINSETTER_OPENING_TOP_Z + PINSETTER_HEADER_HEIGHT
 
 def material(name, color, roughness=0.5, metallic=0.0, emission=None, emission_strength=0.0):
     m = bpy.data.materials.new(name)
@@ -1309,22 +1316,24 @@ def make_pinsetter_recess(x, lane_number, frame_mat, dark_mat, glow_mat):
     cavity_back_y = PINSETTER_REAR_Y
     cavity_depth = cavity_front_y - cavity_back_y
     cavity_center_y = (cavity_front_y + cavity_back_y) * 0.5
-    cavity_height = 2.58
+    cavity_height = PINSETTER_BAY_TOP_Z - PINSETTER_OPENING_BOTTOM_Z
+    cavity_center_z = (PINSETTER_BAY_TOP_Z + PINSETTER_OPENING_BOTTOM_Z) * 0.5
 
-    # Dark rear wall and ceiling make the opening read as a deep service bay.
+    # The recess is a low horizontal opening, just taller than the pins.
+    # Its rear wall and ceiling follow the same compact height.
     cube(
         "Pinsetter_Recess_Back_%02d" % lane_number,
-        (x, cavity_back_y, cavity_height * 0.5),
+        (x, cavity_back_y, cavity_center_z),
         (bay_width, 0.14, cavity_height),
         dark_mat,
-        0.035,
+        0.025,
     )
     cube(
         "Pinsetter_Recess_Ceiling_%02d" % lane_number,
-        (x, cavity_center_y, cavity_height),
-        (bay_width, cavity_depth, 0.10),
+        (x, cavity_center_y, PINSETTER_BAY_TOP_Z - PINSETTER_HEADER_HEIGHT * 0.5),
+        (bay_width, cavity_depth, PINSETTER_HEADER_HEIGHT),
         dark_mat,
-        0.025,
+        0.018,
     )
 
     # The pit sits behind the extended lane deck, below the pin-running surface.
@@ -1527,12 +1536,23 @@ def main():
     cube("Hall_Floor", (ROOM_CENTER_X, ROOM_CENTER_Y, -0.22), (ROOM_WIDTH, ROOM_LENGTH, 0.42), floor, 0.08)
     cube("Hall_Ceiling", (ROOM_CENTER_X, ROOM_CENTER_Y, ROOM_HEIGHT), (ROOM_WIDTH, ROOM_LENGTH, 0.32), ceiling, 0.06)
     rear_wall_center_y = BACK_WALL_FACE_Y - 0.125
+    # Solid masonry above the openings and a low plinth below the lane deck.
+    # This leaves only a pin-height slot for each lane, not a full-height doorway.
+    upper_wall_height = ROOM_HEIGHT - PINSETTER_BAY_TOP_Z
     cube(
         "Back_Wall_Upper",
-        (ROOM_CENTER_X, rear_wall_center_y, 3.98),
-        (ROOM_WIDTH, 0.25, 2.44),
+        (ROOM_CENTER_X, rear_wall_center_y, PINSETTER_BAY_TOP_Z + upper_wall_height * 0.5),
+        (ROOM_WIDTH, 0.25, upper_wall_height),
         brick,
         0.035,
+    )
+    lower_wall_height = LANE_DECK_BOTTOM_Z - (-0.01)
+    cube(
+        "Back_Wall_Lower",
+        (ROOM_CENTER_X, rear_wall_center_y, -0.01 + lower_wall_height * 0.5),
+        (ROOM_WIDTH, 0.25, lower_wall_height),
+        brick,
+        0.018,
     )
     cube("Left_Wall", (ROOM_LEFT_X, ROOM_CENTER_Y, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), wall, 0.04)
     cube("Right_Wall", (ROOM_RIGHT_X, ROOM_CENTER_Y, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), wall, 0.04)
@@ -1627,24 +1647,26 @@ def main():
     partition_end_y = PINSETTER_REAR_Y + 0.10
     partition_length = partition_start_y - partition_end_y
     partition_center_y = (partition_start_y + partition_end_y) * 0.5
+    partition_height = PINSETTER_BAY_TOP_Z - PINSETTER_OPENING_BOTTOM_Z
+    partition_center_z = (PINSETTER_BAY_TOP_Z + PINSETTER_OPENING_BOTTOM_Z) * 0.5
     for i in range(LANE_COUNT - 1):
         partition_x = (lane_centers[i] + lane_centers[i + 1]) * 0.5
         cube(
             "Pinsetter_Bay_Partition_%02d" % (i + 1),
-            (partition_x, partition_center_y, 1.30),
-            (0.075, partition_length, 2.60),
+            (partition_x, partition_center_y, partition_center_z),
+            (0.075, partition_length, partition_height),
             dark,
-            0.025,
+            0.018,
         )
 
-    # Individual metal lintels frame each lane opening in the rear wall.
+    # A slim metal lintel forms the top edge of each pin-height opening.
     for i, x in enumerate(lane_centers):
         cube(
             "Pinsetter_Opening_Header_%02d" % (i + 1),
-            (x, rear_wall_center_y, 2.66),
-            (LANE_PITCH - 0.075, 0.25, 0.18),
+            (x, rear_wall_center_y, PINSETTER_OPENING_TOP_Z + PINSETTER_HEADER_HEIGHT * 0.5),
+            (LANE_PITCH - 0.075, 0.25, PINSETTER_HEADER_HEIGHT),
             metal,
-            0.025,
+            0.018,
         )
 
     # Four mirrored lounge groups behind the ball returns.
