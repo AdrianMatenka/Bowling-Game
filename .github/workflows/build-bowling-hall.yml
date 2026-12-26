@@ -43,7 +43,12 @@ jobs:
           else
             echo "ball=false" >> "$GITHUB_OUTPUT"
           fi
-          if grep -Eq "^blender/generate_bowling_(pin|ball)\.py$" <<< "$FILES"; then
+          if grep -Fxq "blender/generate_bowling_hall.py" <<< "$FILES"; then
+            echo "hall=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "hall=false" >> "$GITHUB_OUTPUT"
+          fi
+          if grep -Eq "^blender/generate_bowling_(pin|ball|hall)\\.py$" <<< "$FILES"; then
             echo "any=true" >> "$GITHUB_OUTPUT"
           else
             echo "any=false" >> "$GITHUB_OUTPUT"
@@ -79,7 +84,7 @@ jobs:
           retention-days: 7
 
       - name: Attach generated Blender files to this run
-        if: steps.changed.outputs.any == 'true'
+        if: steps.changed.outputs.pin == 'true' || steps.changed.outputs.ball == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: bowling-blender-assets
