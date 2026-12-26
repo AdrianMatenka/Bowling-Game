@@ -1375,19 +1375,20 @@ def make_pinsetter_recess(x, lane_number, frame_mat, dark_mat, glow_mat, lane_ma
     # Compact number plate remains above the opening, on the solid facade.
     marker_mat = material("Pinsetter | lane marker", (0.10, 0.12, 0.15), 0.36, 0.45)
     visible_face_y = BACK_WALL_FACE_Y + 0.025
+    lane_number_z = 1.02
     cube(
         "Pinsetter_Lane_Number_Plate_%02d" % lane_number,
-        (x, visible_face_y, 2.88),
-        (0.40, 0.035, 0.18),
+        (x, visible_face_y, lane_number_z),
+        (0.44, 0.035, 0.16),
         marker_mat,
         0.018,
     )
     make_wall_text(
         "%02d" % lane_number,
-        (x, visible_face_y + 0.022, 2.88),
+        (x, visible_face_y + 0.022, lane_number_z),
         (-1, 0, 0),
         (0, 1, 0),
-        0.11,
+        0.10,
         glow_mat,
         "Pinsetter_Lane_Number_%02d" % lane_number,
     )
@@ -1628,7 +1629,7 @@ def make_classic_side_wall_decor(walnut_mat, inset_mat, brass_mat, glow_mat,
 
 def make_backwall_heritage_plaques(center_x, wall_face_y, walnut_mat, inset_mat, brass_mat):
     """Five restrained bowling-club emblems fill the wall below the lane sign."""
-    plaque_z = 1.78
+    plaque_z = 1.88
     plaque_width = 1.72
     plaque_height = 0.94
     front_y = wall_face_y + 0.06
@@ -1679,24 +1680,10 @@ def make_backwall_heritage_plaques(center_x, wall_face_y, walnut_mat, inset_mat,
             walnut_mat,
         )
 
-    cube(
-        "Back_Wall_Lower_Dado_Rail",
-        (center_x, wall_face_y + 0.035, 1.12),
-        (ROOM_WIDTH - 0.36, 0.065, 0.065),
-        walnut_mat,
-        0.015,
-    )
-    cube(
-        "Back_Wall_Lower_Brass_Inlay",
-        (center_x, wall_face_y + 0.075, 1.18),
-        (ROOM_WIDTH - 0.52, 0.018, 0.018),
-        brass_mat,
-        0.006,
-    )
 
 
 def make_front_lounge_feature_wall(center_x, wall_center_y, room_width,
-                                   walnut_mat, inset_mat, burgundy_mat,
+                                   walnut_mat, inset_mat, plaque_mat, burgundy_mat,
                                    brass_mat, cream_mat, glow_mat):
     """A warm focal wall behind the lounge seating, with club signage and joinery."""
     face_y = wall_center_y - 0.125
@@ -1802,7 +1789,7 @@ def make_front_lounge_feature_wall(center_x, wall_center_y, room_width,
             "Lounge_Back_Wall_Side_Plaque_Inset",
             (x, plaque_y - 0.085, 3.30),
             (1.14, 0.025, 1.51),
-            inset_mat,
+            plaque_mat,
             0.018,
         )
         make_wall_text(
@@ -1982,8 +1969,9 @@ def main():
     cube("Right_Wall", (ROOM_RIGHT_X, ROOM_CENTER_Y, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), heritage_green, 0.04)
     # The front wall moves out with the extended lounge floor; the original rear wall is fixed.
     cube("Front_Wall", (ROOM_CENTER_X, ROOM_FRONT_Y, (ROOM_HEIGHT - 0.7) / 2),
-         (ROOM_WIDTH, 0.25, ROOM_HEIGHT - 0.7), wall, 0.04)
-    cube("Front_Wall_Lintel", (ROOM_CENTER_X, ROOM_FRONT_Y, ROOM_HEIGHT - 0.35), (ROOM_WIDTH, 0.25, 0.7), wall, 0.04)
+         (ROOM_WIDTH, 0.25, ROOM_HEIGHT - 0.7), heritage_green, 0.04)
+    cube("Front_Wall_Lintel", (ROOM_CENTER_X, ROOM_FRONT_Y, ROOM_HEIGHT - 0.35),
+         (ROOM_WIDTH, 0.25, 0.7), heritage_green, 0.04)
 
     # Eight fixed lanes, followed by one continuous maple approach/lounge floor.
     # Extend the wooden surface all the way to the inner face of the new front wall.
@@ -2147,7 +2135,7 @@ def main():
     backwall_text_normal = (0, 1, 0)
     make_wall_text(
         "STRIKE ZONE",
-        (ROOM_CENTER_X, BACK_WALL_FACE_Y + 0.035, 4.40),
+        (ROOM_CENTER_X, BACK_WALL_FACE_Y + 0.035, 3.45),
         backwall_text_horizontal,
         backwall_text_normal,
         0.82,
@@ -2156,7 +2144,7 @@ def main():
     )
     make_wall_text(
         "BOWLING  •  FRIENDS  •  GOOD TIMES",
-        (ROOM_CENTER_X, BACK_WALL_FACE_Y + 0.035, 3.62),
+        (ROOM_CENTER_X, BACK_WALL_FACE_Y + 0.035, 2.82),
         backwall_text_horizontal,
         backwall_text_normal,
         0.20,
@@ -2167,9 +2155,9 @@ def main():
     # Frame the oxblood feature wall like an old bowling-club signboard.
     trim_y = BACK_WALL_FACE_Y + 0.065
     sign_width = 10.1
-    sign_center_z = 4.18
-    sign_height = 1.72
-    for z in (3.32, 5.04):
+    sign_center_z = 3.32
+    sign_height = 1.54
+    for z in (2.55, 4.09):
         cube(
             "Back_Wall_Walnut_Horizontal_Frame",
             (ROOM_CENTER_X, trim_y, z),
@@ -2215,7 +2203,7 @@ def main():
     # The lounge-end wall becomes a framed club feature instead of a blank plaster plane.
     make_front_lounge_feature_wall(
         ROOM_CENTER_X, ROOM_FRONT_Y, ROOM_WIDTH,
-        walnut_panelling, green_inset, brick, brass, brand_cream, warm_glow,
+        walnut_panelling, green_inset, wall, brick, brass, brand_cream, warm_glow,
     )
 
     # Classic brass-and-opal pendants replace the dense grid of cool office panels.
