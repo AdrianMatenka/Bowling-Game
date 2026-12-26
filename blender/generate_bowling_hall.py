@@ -2258,6 +2258,7 @@ def main():
         for x in pendant_xs:
             make_classic_pendant_light(x, y, brass, dark, warm_glow)
 
+    # Full PBR bake is required for the in-game GLB; preview mode is separate.
     # Audit every mesh before saving so the editable source and baked GLB
     # never contain geometry with empty or invalid material assignments.
     ensure_mesh_material_assignments([
