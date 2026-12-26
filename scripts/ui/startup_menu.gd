@@ -830,7 +830,8 @@ func _build_graphics_settings_page(parent: Control) -> void:
 		"KONFIGURACJA WŁASNA",
 		"Zmiany są stosowane natychmiast i zapisywane na tym komputerze."
 	)
-	custom_section.get_parent().get_parent().visible = AudioManager.graphics_preset == AudioManager.GRAPHICS_CUSTOM
+	var custom_card := custom_section.get_parent().get_parent() as PanelContainer
+	custom_card.visible = AudioManager.graphics_preset == AudioManager.GRAPHICS_CUSTOM
 
 	_add_antialiasing_option(custom_section)
 	_add_anisotropic_option(custom_section)
