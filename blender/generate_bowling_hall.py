@@ -777,137 +777,236 @@ def make_pin(name, loc, white, red):
 
 
 def make_ball_rack(x, y, metal, dark, ball_mats):
-    """Build a compact commercial-style five-ball return cradle with rollers and guarded sides."""
+    """Build a modern minimalist bowling-ball return with a compact head and open feed track."""
     ball_radius = 0.112
-    roller_radius = 0.028
-    roller_z = 0.82
-    ball_offsets = (-0.68, -0.34, 0.0, 0.34, 0.68)
 
-    # Shared accent materials, reused by every return station.
-    led = bpy.data.materials.get("Ball Return | cyan status light")
+    led = bpy.data.materials.get("Ball Return | restrained cyan status")
     if led is None:
         led = material(
-            "Ball Return | cyan status light",
-            (0.015, 0.40, 0.62),
-            0.24,
-            0.15,
-            (0.015, 0.58, 0.95),
-            2.2,
+            "Ball Return | restrained cyan status",
+            (0.012, 0.25, 0.36),
+            0.28,
+            0.35,
+            (0.015, 0.36, 0.55),
+            0.9,
         )
-    rubber = bpy.data.materials.get("Ball Return | dark roller rubber")
-    if rubber is None:
-        rubber = material("Ball Return | dark roller rubber", (0.018, 0.023, 0.030), 0.68, 0.08)
+    black_glass = bpy.data.materials.get("Ball Return | black glass")
+    if black_glass is None:
+        black_glass = material("Ball Return | black glass", (0.004, 0.007, 0.011), 0.16, 0.28)
+        add_coat(black_glass, 0.55, 0.12)
+    track_insert = bpy.data.materials.get("Ball Return | graphite track insert")
+    if track_insert is None:
+        track_insert = material("Ball Return | graphite track insert", (0.035, 0.043, 0.052), 0.34, 0.42)
 
-    # Heavy floor plinth: its underside sits just above the approach surface (Z=0.21 m).
-    cube("BallRack_Lower_Housing", (x, y, 0.315), (1.02, 2.12, 0.19), dark, 0.075)
-    cube("BallRack_Base_Steel_Trim", (x, y, 0.414), (0.94, 2.02, 0.026), metal, 0.018)
-    cube("BallRack_Base_Inset", (x, y, 0.431), (0.84, 1.92, 0.014), dark, 0.012)
+    # Machine head: a compact, softly rounded charcoal housing at the lane end.
+    # The approach surface is at Z=0.21 m, so the shell sits flush on the floor.
+    body_y = y - 0.66
+    cube("BallRack_Machine_Base", (x, body_y, 0.265), (0.98, 1.02, 0.11), dark, 0.055)
+    cube("BallRack_Machine_Base_Trim", (x, body_y, 0.326), (0.91, 0.95, 0.025), metal, 0.018)
+    cube("BallRack_Machine_Housing", (x, body_y, 0.735), (0.86, 0.91, 0.80), dark, 0.115)
 
-    # Four robust supports and two longitudinal chassis beams carry the upper return tray.
-    for sx in (-0.35, 0.35):
-        for sy in (-0.70, 0.70):
-            cube(
-                "BallRack_Support_Pedestal",
-                (x + sx, y + sy, 0.555),
-                (0.14, 0.15, 0.27),
-                metal,
-                0.028,
-            )
-        cube(
-            "BallRack_Chassis_Beam",
-            (x + sx, y, 0.665),
-            (0.12, 1.72, 0.11),
-            dark,
-            0.025,
-        )
-
-    for sy in (-0.78, 0.78):
-        cube(
-            "BallRack_Crossmember",
-            (x, y + sy, 0.665),
-            (0.78, 0.12, 0.11),
-            metal,
-            0.025,
-        )
-
-    # Recessed tray and one-piece inner liner form a continuous ball channel.
-    cube("BallRack_Tray_Shell", (x, y, 0.735), (0.88, 2.04, 0.15), dark, 0.045)
-    cube("BallRack_Tray_Liner", (x, y, 0.817), (0.72, 1.91, 0.018), metal, 0.012)
-    cube("BallRack_Tray_Rubber_Insert", (x, y, 0.829), (0.61, 1.82, 0.012), rubber, 0.008)
-
-    # Full-height side guards stop the balls from wandering off the return.
+    # Smooth silver side cheeks and a narrow casing seam give the shell a manufactured look.
     for side in (-1, 1):
-        sx = x + side * 0.405
         cube(
-            "BallRack_Side_Guard",
-            (sx, y, 0.945),
-            (0.085, 2.02, 0.36),
-            dark,
-            0.035,
-        )
-        cube(
-            "BallRack_Side_Rail_Cap",
-            (sx, y, 1.132),
-            (0.12, 1.98, 0.035),
+            "BallRack_Machine_Side_Cheek",
+            (x + side * 0.438, body_y - 0.015, 0.735),
+            (0.035, 0.72, 0.66),
             metal,
-            0.016,
+            0.018,
         )
         cube(
-            "BallRack_Inner_LED",
-            (x + side * 0.348, y, 0.855),
-            (0.014, 1.72, 0.018),
-            led,
-            0.006,
+            "BallRack_Machine_Side_Seam",
+            (x + side * 0.459, body_y - 0.015, 0.49),
+            (0.012, 0.72, 0.018),
+            dark,
+            0.005,
         )
-        # Small vertical metal ribs visually tie the side guards to the lower chassis.
-        for sy in (-0.68, 0.0, 0.68):
+
+    # Low-profile top panel: no bulky controls, just a subtle service lid and status light.
+    cube("BallRack_Machine_Top_Inset", (x, body_y - 0.015, 1.142), (0.54, 0.57, 0.018), metal, 0.025)
+    cube("BallRack_Machine_Top_Glass", (x, body_y - 0.015, 1.154), (0.42, 0.44, 0.012), black_glass, 0.018)
+    cube("BallRack_Machine_Top_Status", (x, body_y + 0.29, 1.165), (0.18, 0.018, 0.009), led, 0.004)
+
+    # Front fascia faces the returning balls. A dark circular inlet is surrounded by
+    # a machined metal lip and a second inset ring to create visible depth.
+    face_y = body_y + 0.466
+    cube("BallRack_Machine_Front_Fascia", (x, face_y, 0.75), (0.70, 0.035, 0.69), black_glass, 0.075)
+
+    bpy.ops.mesh.primitive_cylinder_add(
+        vertices=64,
+        radius=0.205,
+        depth=0.018,
+        location=(x, face_y + 0.024, 0.785),
+        rotation=(math.radians(90), 0.0, 0.0),
+    )
+    inlet = bpy.context.object
+    inlet.name = "BallRack_Return_Inlet_Shadow"
+    inlet.data.materials.append(track_insert)
+
+    bpy.ops.mesh.primitive_torus_add(
+        major_segments=64,
+        minor_segments=16,
+        location=(x, face_y + 0.046, 0.785),
+        rotation=(math.radians(90), 0.0, 0.0),
+        major_radius=0.205,
+        minor_radius=0.027,
+    )
+    inlet_lip = bpy.context.object
+    inlet_lip.name = "BallRack_Return_Inlet_Metal_Lip"
+    inlet_lip.data.materials.append(metal)
+    for polygon in inlet_lip.data.polygons:
+        polygon.use_smooth = True
+
+    bpy.ops.mesh.primitive_torus_add(
+        major_segments=64,
+        minor_segments=12,
+        location=(x, face_y + 0.050, 0.785),
+        rotation=(math.radians(90), 0.0, 0.0),
+        major_radius=0.166,
+        minor_radius=0.009,
+    )
+    inner_lip = bpy.context.object
+    inner_lip.name = "BallRack_Return_Inlet_Inner_Rim"
+    inner_lip.data.materials.append(dark)
+    for polygon in inner_lip.data.polygons:
+        polygon.use_smooth = True
+
+    # A thin cyan line below the inlet is the only illuminated element on the face.
+    cube("BallRack_Machine_Front_Status", (x, face_y + 0.028, 0.365), (0.30, 0.012, 0.014), led, 0.005)
+
+    # Subtle side ventilation slots and a lower protective trim.
+    for side in (-1, 1):
+        for slot_index in range(4):
             cube(
-                "BallRack_Side_Rib",
-                (x + side * 0.405, y + sy, 0.745),
-                (0.09, 0.045, 0.15),
-                metal,
-                0.012,
+                "BallRack_Machine_Vent",
+                (x + side * 0.46, body_y - 0.20 + slot_index * 0.105, 0.89),
+                (0.012, 0.055, 0.012),
+                black_glass,
+                0.004,
             )
+    cube("BallRack_Machine_Lower_Trim", (x, body_y, 0.385), (0.88, 0.84, 0.022), metal, 0.012)
 
-    # Enclosed end housings give the return a finished, manufactured appearance.
-    cube("BallRack_Front_Return_Housing", (x, y + 1.015, 0.535), (0.98, 0.17, 0.59), dark, 0.065)
-    cube("BallRack_Rear_Return_Housing", (x, y - 1.015, 0.505), (0.90, 0.17, 0.53), dark, 0.060)
-    cube("BallRack_Front_Fascia", (x, y + 1.105, 0.565), (0.66, 0.025, 0.25), metal, 0.025)
-    cube("BallRack_Front_Fascia_Inset", (x, y + 1.121, 0.565), (0.55, 0.012, 0.16), dark, 0.014)
-    cube("BallRack_Front_Status_LED", (x, y + 1.13, 0.645), (0.34, 0.012, 0.016), led, 0.006)
+    # The open return track projects toward the player from the machine front.
+    track_start = face_y + 0.035
+    track_end = y + 1.20
+    track_length = track_end - track_start
+    track_center_y = (track_start + track_end) * 0.5
+    tray_base_z = 0.685
 
-    # Fine ventilation slots on the visible fascia.
-    for offset in (-0.16, -0.08, 0.0, 0.08, 0.16):
-        cube(
-            "BallRack_Fascia_Vent",
-            (x + offset, y + 1.13, 0.505),
-            (0.038, 0.012, 0.012),
-            rubber,
-            0.004,
+    # A shallow formed U-channel, rather than a flat board or a pair of loose pipes.
+    # The channel has a thin underside and raised, gently sloping side flanges.
+    section = [
+        (-0.385, 0.000),
+        (-0.365, 0.065),
+        (-0.315, 0.125),
+        (-0.270, 0.115),
+        (-0.225, 0.060),
+        (-0.165, 0.026),
+        (0.000, 0.014),
+        (0.165, 0.026),
+        (0.225, 0.060),
+        (0.270, 0.115),
+        (0.315, 0.125),
+        (0.365, 0.065),
+        (0.385, 0.000),
+    ]
+    half_thickness = 0.035
+    vertices = []
+    section_count = len(section)
+    for yy in (track_start, track_end):
+        vertices.extend((x + xx, yy, tray_base_z + zz) for xx, zz in section)
+    for yy in (track_start, track_end):
+        vertices.extend((x + xx, yy, tray_base_z + zz - half_thickness) for xx, zz in section)
+
+    faces = []
+    # Upper and lower channel skins.
+    faces.append(tuple(range(section_count)))
+    faces.append(tuple(range(section_count, 2 * section_count)))
+    faces.append(tuple(range(2 * section_count, 3 * section_count)))
+    faces.append(tuple(range(3 * section_count, 4 * section_count)))
+    # Longitudinal surfaces between the two ends.
+    for index in range(section_count - 1):
+        faces.append((index, index + 1, section_count + index + 1, section_count + index))
+        faces.append((
+            2 * section_count + index,
+            3 * section_count + index,
+            3 * section_count + index + 1,
+            2 * section_count + index + 1,
+        ))
+    # Close both end profiles.
+    for index in range(section_count - 1):
+        faces.append((index, 2 * section_count + index, 2 * section_count + index + 1, index + 1))
+        faces.append((
+            section_count + index,
+            section_count + index + 1,
+            3 * section_count + index + 1,
+            3 * section_count + index,
+        ))
+
+    mesh = bpy.data.meshes.new("BallReturn_U_Channel_Mesh")
+    mesh.from_pydata(vertices, [], faces)
+    mesh.materials.append(track_insert)
+    mesh.update()
+    channel = bpy.data.objects.new("BallRack_Formed_Return_Channel", mesh)
+    bpy.context.collection.objects.link(channel)
+
+    # Fine brushed-steel lips sit on the two raised edges of the channel.
+    for side in (-1, 1):
+        cylinder_between(
+            "BallRack_Track_Edge_Rail",
+            (x + side * 0.345, track_start + 0.045, tray_base_z + 0.112),
+            (x + side * 0.345, track_end - 0.06, tray_base_z + 0.112),
+            0.025,
+            metal,
+            vertices=32,
+        )
+        cylinder_between(
+            "BallRack_Track_Inner_Guide",
+            (x + side * 0.255, track_start + 0.06, tray_base_z + 0.085),
+            (x + side * 0.255, track_end - 0.08, tray_base_z + 0.085),
+            0.012,
+            dark,
+            vertices=24,
         )
 
-    # Crosswise rollers are what the balls actually sit on, like a real ball-return track.
-    for index, ball_offset in enumerate(ball_offsets):
-        for roller_offset in (-0.075, 0.075):
-            cylinder_between(
-                "BallRack_Return_Roller",
-                (x - 0.285, y + ball_offset + roller_offset, roller_z),
-                (x + 0.285, y + ball_offset + roller_offset, roller_z),
-                roller_radius,
-                metal,
-                vertices=24,
-            )
-            for side in (-1, 1):
-                cylinder_between(
-                    "BallRack_Roller_End_Collar",
-                    (x + side * 0.286, y + ball_offset + roller_offset, roller_z),
-                    (x + side * 0.302, y + ball_offset + roller_offset, roller_z),
-                    roller_radius * 1.18,
-                    dark,
-                    vertices=20,
-                )
+    # The exposed player-side nose is rounded and finished, not a sharp cut-off.
+    cube(
+        "BallRack_Track_End_Cap",
+        (x, track_end - 0.012, tray_base_z + 0.025),
+        (0.70, 0.075, 0.075),
+        metal,
+        0.035,
+    )
+    cube(
+        "BallRack_Track_End_Inset",
+        (x, track_end - 0.050, tray_base_z + 0.065),
+        (0.24, 0.012, 0.012),
+        led,
+        0.004,
+    )
 
-    # Five glossy balls sit in individual roller cradles, with visible finger holes.
+    # One slim, slightly raked pedestal keeps the long track visually light.
+    support_y = track_start + track_length * 0.62
+    cylinder_between(
+        "BallRack_Track_Support_Post",
+        (x - 0.015, support_y + 0.075, 0.265),
+        (x + 0.035, support_y, tray_base_z - 0.035),
+        0.052,
+        metal,
+        vertices=32,
+    )
+    cube("BallRack_Track_Support_Foot", (x - 0.015, support_y + 0.075, 0.235), (0.30, 0.34, 0.045), dark, 0.025)
+    cube("BallRack_Track_Support_Foot_Trim", (x - 0.015, support_y + 0.075, 0.260), (0.25, 0.29, 0.012), metal, 0.012)
+    cylinder_between(
+        "BallRack_Track_Support_Collar",
+        (x + 0.035, support_y, tray_base_z - 0.10),
+        (x + 0.035, support_y, tray_base_z - 0.02),
+        0.066,
+        dark,
+        vertices=32,
+    )
+
+    # Five balls are arranged in a single queue, one behind the next.
     hole_mat = bpy.data.materials.get("Ball | finger-hole recess")
     if hole_mat is None:
         hole_mat = material("Ball | finger-hole recess", (0.009, 0.012, 0.019), 0.94)
@@ -915,37 +1014,41 @@ def make_ball_rack(x, y, metal, dark, ball_mats):
     if not usable_ball_mats:
         raise RuntimeError("Ball return station requires at least one bowling-ball material.")
 
-    ball_z = roller_z + math.sqrt((ball_radius + roller_radius) ** 2 - 0.075 ** 2)
-    for index, ball_offset in enumerate(ball_offsets):
+    ball_z = tray_base_z + 0.150
+    for index in range(5):
+        ball_y = track_start + 0.19 + index * 0.255
         mat = usable_ball_mats[index % len(usable_ball_mats)]
         sphere(
             "BowlingBall_On_Return_%d" % (index + 1),
-            (x, y + ball_offset, ball_z),
+            (x, ball_y, ball_z),
             ball_radius,
             mat,
+            segments=40,
+            rings=28,
         )
+        # Finger holes face outward toward the approach side of the return.
         for angle in (0.2, 2.3, 4.4):
             sphere(
                 "Ball_FingerHole",
                 (
                     x + ball_radius * 0.88,
-                    y + ball_offset + 0.025 * math.cos(angle),
+                    ball_y + 0.025 * math.cos(angle),
                     ball_z + 0.025 * math.sin(angle),
                 ),
-                0.011,
+                0.010,
                 hole_mat,
                 12,
                 8,
             )
 
-    # Small lower status strips and feet finish the unit without cluttering the approach.
+    # A narrow, low-contrast cyan light traces only the outer edge near the base.
     for side in (-1, 1):
         cube(
-            "BallRack_Base_LED",
-            (x + side * 0.49, y, 0.335),
-            (0.012, 1.55, 0.018),
+            "BallRack_Base_Accent",
+            (x + side * 0.475, body_y, 0.315),
+            (0.010, 0.66, 0.012),
             led,
-            0.005,
+            0.004,
         )
 
 
