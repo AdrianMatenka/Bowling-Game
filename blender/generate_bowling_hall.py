@@ -51,13 +51,19 @@ ROOM_WIDTH = 2 * (
 ROOM_LEFT_X = ROOM_CENTER_X - ROOM_WIDTH / 2
 ROOM_RIGHT_X = ROOM_CENTER_X + ROOM_WIDTH / 2
 
-# Extend only the lounge/front side of the hall. The rear wall remains at Y=-14.5 m.
+# Keep the front lounge in place, but bring the rear shell up to the pinsetter bays.
 ROOM_FRONT_EXTENSION = 4.5
-ROOM_LENGTH = 29.0 + ROOM_FRONT_EXTENSION
-ROOM_CENTER_Y = ROOM_FRONT_EXTENSION / 2
-ROOM_BACK_Y = ROOM_CENTER_Y - ROOM_LENGTH / 2
-ROOM_FRONT_Y = ROOM_CENTER_Y + ROOM_LENGTH / 2
+ROOM_FRONT_Y = 14.5 + ROOM_FRONT_EXTENSION
+ROOM_BACK_Y = -12.80
+ROOM_LENGTH = ROOM_FRONT_Y - ROOM_BACK_Y
+ROOM_CENTER_Y = (ROOM_FRONT_Y + ROOM_BACK_Y) * 0.5
 ROOM_HEIGHT = 5.2
+
+# The facade begins just behind the pin formation. Each lane continues through
+# its own recessed pinsetter bay to a dedicated ball/pin collection pit.
+BACK_WALL_FACE_Y = -7.25
+PIN_RUNOUT_END_Y = -10.20
+PINSETTER_REAR_Y = -12.48
 
 def material(name, color, roughness=0.5, metallic=0.0, emission=None, emission_strength=0.0):
     m = bpy.data.materials.new(name)
@@ -1297,51 +1303,78 @@ def make_lounge_table(x, y, station_index, tabletop, dark, metal, warm_trim):
 
 
 def make_pinsetter_recess(x, lane_number, frame_mat, dark_mat, glow_mat):
-    """A real-looking recessed pinsetter bay instead of a solid blocking wall."""
-    width = 1.34
-    front_y = -10.18
-    rear_y = -11.05
-    height = 2.35
+    """Build a deep, lane-specific recess with a real runout and collection pit."""
+    bay_width = LANE_PITCH - 0.075
+    cavity_front_y = BACK_WALL_FACE_Y - 0.12
+    cavity_back_y = PINSETTER_REAR_Y
+    cavity_depth = cavity_front_y - cavity_back_y
+    cavity_center_y = (cavity_front_y + cavity_back_y) * 0.5
+    cavity_height = 2.58
 
-    # Deep dark cavity and recessed rear surface.
-    cube("Pinsetter_Recess_Back_%02d" % lane_number, (x, rear_y, height * 0.5), (width, 0.10, height), dark_mat, 0.025)
-    cube("Pinsetter_Recess_Shadow_%02d" % lane_number, (x, front_y - 0.38, 1.10), (width - 0.20, 0.08, 1.85), dark_mat, 0.018)
+    # Dark rear wall and ceiling make the opening read as a deep service bay.
+    cube(
+        "Pinsetter_Recess_Back_%02d" % lane_number,
+        (x, cavity_back_y, cavity_height * 0.5),
+        (bay_width, 0.14, cavity_height),
+        dark_mat,
+        0.035,
+    )
+    cube(
+        "Pinsetter_Recess_Ceiling_%02d" % lane_number,
+        (x, cavity_center_y, cavity_height),
+        (bay_width, cavity_depth, 0.10),
+        dark_mat,
+        0.025,
+    )
 
-    # Side jambs and top lintel define the opening; there is deliberately no full-height front wall.
-    for side in (-1, 1):
-        cube(
-            "Pinsetter_Recess_Jamb",
-            (x + side * (width * 0.5 - 0.07), front_y, height * 0.5),
-            (0.14, 0.92, height),
-            frame_mat,
-            0.035,
-        )
-    cube("Pinsetter_Recess_Header", (x, front_y, height - 0.07), (width, 0.92, 0.14), frame_mat, 0.035)
-    cube("Pinsetter_Recess_Sill", (x, front_y, 0.10), (width, 0.92, 0.18), frame_mat, 0.025)
+    # The pit sits behind the extended lane deck, below the pin-running surface.
+    pit_front_y = PIN_RUNOUT_END_Y - 0.04
+    pit_back_y = cavity_back_y + 0.16
+    pit_length = pit_front_y - pit_back_y
+    pit_center_y = (pit_front_y + pit_back_y) * 0.5
+    cube(
+        "Pinsetter_Ball_Pit_%02d" % lane_number,
+        (x, pit_center_y, -0.035),
+        (bay_width, pit_length, 0.13),
+        dark_mat,
+        0.045,
+    )
+    cube(
+        "Pinsetter_Pit_Conveyor_%02d" % lane_number,
+        (x, pit_center_y, 0.035),
+        (bay_width - 0.16, pit_length - 0.18, 0.025),
+        frame_mat,
+        0.018,
+    )
 
-    # A few visible mechanical rollers and a service light add depth inside the niche.
-    for z in (0.52, 0.78):
+    # A few transverse rollers hint at the mechanism without blocking the lane.
+    for roller_y in (-10.72, -11.35, -11.98):
         cylinder_between(
-            "Pinsetter_Internal_Roller",
-            (x - 0.48, front_y - 0.18, z),
-            (x + 0.48, front_y - 0.18, z),
-            0.045,
+            "Pinsetter_Internal_Roller_%02d" % lane_number,
+            (x - 0.54, roller_y, 0.19),
+            (x + 0.54, roller_y, 0.19),
+            0.055,
             frame_mat,
         )
-    cube("Pinsetter_Recess_Light", (x, front_y + 0.02, 1.98), (0.68, 0.025, 0.035), glow_mat, 0.008)
 
-    # Compact lane number marker above the opening.
+    # Compact number plate sits on the facade header, above the lane opening.
     marker_mat = material("Pinsetter | lane marker", (0.10, 0.12, 0.15), 0.36, 0.45)
-    visible_face_y = front_y + 0.47
-    cube("Pinsetter_Lane_Number_Plate", (x, visible_face_y, 2.16), (0.34, 0.035, 0.15), marker_mat, 0.018)
+    visible_face_y = BACK_WALL_FACE_Y + 0.025
+    cube(
+        "Pinsetter_Lane_Number_Plate_%02d" % lane_number,
+        (x, visible_face_y, 2.88),
+        (0.40, 0.035, 0.18),
+        marker_mat,
+        0.018,
+    )
     make_wall_text(
         "%02d" % lane_number,
-        (x, visible_face_y + 0.022, 2.16),
+        (x, visible_face_y + 0.022, 2.88),
         (-1, 0, 0),
         (0, 1, 0),
-        0.095,
+        0.11,
         glow_mat,
-        "Pinsetter_Lane_Number",
+        "Pinsetter_Lane_Number_%02d" % lane_number,
     )
 
 def make_monitor(x, y, z, frame, screen, cyan, pink):
@@ -1489,10 +1522,18 @@ def main():
         0.65,
     )
 
-    # Architectural shell.
+    # Architectural shell. The rear facade now sits on the pin line and is
+    # built around eight open bays instead of a flat wall behind a separate block.
     cube("Hall_Floor", (ROOM_CENTER_X, ROOM_CENTER_Y, -0.22), (ROOM_WIDTH, ROOM_LENGTH, 0.42), floor, 0.08)
     cube("Hall_Ceiling", (ROOM_CENTER_X, ROOM_CENTER_Y, ROOM_HEIGHT), (ROOM_WIDTH, ROOM_LENGTH, 0.32), ceiling, 0.06)
-    cube("Back_Wall", (ROOM_CENTER_X, ROOM_BACK_Y, ROOM_HEIGHT / 2), (ROOM_WIDTH, 0.25, ROOM_HEIGHT), wall, 0.04)
+    rear_wall_center_y = BACK_WALL_FACE_Y - 0.125
+    cube(
+        "Back_Wall_Upper",
+        (ROOM_CENTER_X, rear_wall_center_y, 3.98),
+        (ROOM_WIDTH, 0.25, 2.44),
+        brick,
+        0.035,
+    )
     cube("Left_Wall", (ROOM_LEFT_X, ROOM_CENTER_Y, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), wall, 0.04)
     cube("Right_Wall", (ROOM_RIGHT_X, ROOM_CENTER_Y, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), wall, 0.04)
     # The front wall moves out with the extended lounge floor; the original rear wall is fixed.
@@ -1529,8 +1570,19 @@ def main():
             for a in (-1, 0, 1):
                 tri = cube("Lane_Aiming_Mark", (x + a * 0.18, arrow_y, 0.214), (0.035, 0.18, 0.008), dark, 0.004)
                 tri.rotation_euler[2] = math.radians(35 if a < 0 else (-35 if a > 0 else 0))
-        # Pin deck ends in a recessed service bay, not a row of solid vertical blockers.
-        cube("Pin_Deck", (x, -9.55, 0.12), (LANE_WIDTH, 1.1, 0.12), dark, 0.015)
+        # Continue the wooden lane beyond the pin formation into the recessed bay.
+        runout_length = -9.0 - PIN_RUNOUT_END_Y
+        runout_center_y = (-9.0 + PIN_RUNOUT_END_Y) * 0.5
+        cube(
+            "Pin_Runout_Wood_%02d" % (i + 1),
+            (x, runout_center_y, 0.155),
+            (LANE_WIDTH, runout_length, 0.11),
+            wood,
+            0.018,
+        )
+        for side in (-1, 1):
+            gx = x + side * (LANE_WIDTH / 2 + GUTTER_WIDTH / 2)
+            make_gutter("Pin_Runout_Gutter_%02d" % (i + 1), gx, PIN_RUNOUT_END_Y, -9.0, gutter)
         make_pinsetter_recess(x, i + 1, metal, dark, cyan)
         # Decorative pins on the six inactive lanes; lane 4 uses live Godot rigid bodies.
         if i != CENTER_LANE:
@@ -1568,6 +1620,32 @@ def main():
         # Keep ball racks on alternating lanes only: 1, 3, 5 and 7 from the left.
         if i % 2 == 0:
             make_ball_rack(x + 0.78, 12.35, metal, dark, ball_mats)
+
+    # Thin partitions continue the lane separators through the rear facade
+    # and into the individual pinsetter recesses.
+    partition_start_y = BACK_WALL_FACE_Y - 0.02
+    partition_end_y = PINSETTER_REAR_Y + 0.10
+    partition_length = partition_start_y - partition_end_y
+    partition_center_y = (partition_start_y + partition_end_y) * 0.5
+    for i in range(LANE_COUNT - 1):
+        partition_x = (lane_centers[i] + lane_centers[i + 1]) * 0.5
+        cube(
+            "Pinsetter_Bay_Partition_%02d" % (i + 1),
+            (partition_x, partition_center_y, 1.30),
+            (0.075, partition_length, 2.60),
+            dark,
+            0.025,
+        )
+
+    # Individual metal lintels frame each lane opening in the rear wall.
+    for i, x in enumerate(lane_centers):
+        cube(
+            "Pinsetter_Opening_Header_%02d" % (i + 1),
+            (x, rear_wall_center_y, 2.66),
+            (LANE_PITCH - 0.075, 0.25, 0.18),
+            metal,
+            0.025,
+        )
 
     # Four mirrored lounge groups behind the ball returns.
     # Each group has a left and right L-shaped sofa facing inward toward a shared table.
@@ -1612,30 +1690,32 @@ def main():
         )
 
 
-    # Ball collection pit behind the pin decks: recessed dark trough and return machinery.
-    cube("Ball_Pit_Recess", (ROOM_CENTER_X, -11.15, -0.02), (10.4 + LANE_PITCH, 2.35, 0.16), dark, 0.06)
-    cube("Ball_Pit_Back_Housing", (ROOM_CENTER_X, -12.45, 0.62), (10.2 + LANE_PITCH, 0.42, 1.15), dark, 0.08)
-    cube("Ball_Pit_Conveyor", (ROOM_CENTER_X, -11.25, 0.12), (9.8 + LANE_PITCH, 1.85, 0.10), metal, 0.025)
-    for x in (-4.7, -3.2, -1.6, 0.0, 1.6, 3.2, 4.7, 6.3):
-        cylinder_between("Ball_Pit_Roller", (x, -12.0, 0.24), (x, -10.55, 0.24), 0.055, metal)
-    # A low rear lip visually hides the end of the ball channel.
-    cube("Ball_Pit_Lip", (ROOM_CENTER_X, -10.05, 0.32), (10.3 + LANE_PITCH, 0.16, 0.55), dark, 0.035)
-
     # Monitor row, one display per lane, with a matching overhead support beam.
     cube("Monitor_Support_Beam", (ROOM_CENTER_X, 3.2, 4.72), (10.4 + LANE_PITCH, 0.16, 0.16), metal, 0.035)
     for i, x in enumerate(lane_centers):
         make_monitor(x, 2.9, 4.12, dark, screen, cyan, pink)
 
-    # Side walls remain flat and unobstructed; no projecting brick piers.
-    cube("Rear_Wall_Trim", (ROOM_CENTER_X, -14.35, 3.1), (11.8 + LANE_PITCH, 0.08, 0.18), metal, 0.02)
-
-    # Branded wall treatments: illuminated feature sign and framed lane posters.
-    # Back-wall lettering faces the approach and compensates for the
-    # hall's 180-degree rotation in main.tscn.
+    # Branded treatment remains above the new pinsetter openings.
     backwall_text_horizontal = (-1, 0, 0)
     backwall_text_normal = (0, 1, 0)
-    make_wall_text("STRIKE ZONE", (ROOM_CENTER_X, -14.30, 3.75), backwall_text_horizontal, backwall_text_normal, 0.92, cyan, "Main_Backwall_Sign")
-    make_wall_text("BOWLING  •  FRIENDS  •  GOOD TIMES", (ROOM_CENTER_X, -14.29, 3.05), backwall_text_horizontal, backwall_text_normal, 0.22, pink, "Main_Backwall_Tagline")
+    make_wall_text(
+        "STRIKE ZONE",
+        (ROOM_CENTER_X, BACK_WALL_FACE_Y + 0.035, 4.40),
+        backwall_text_horizontal,
+        backwall_text_normal,
+        0.82,
+        cyan,
+        "Main_Backwall_Sign",
+    )
+    make_wall_text(
+        "BOWLING  •  FRIENDS  •  GOOD TIMES",
+        (ROOM_CENTER_X, BACK_WALL_FACE_Y + 0.035, 3.62),
+        backwall_text_horizontal,
+        backwall_text_normal,
+        0.20,
+        pink,
+        "Main_Backwall_Tagline",
+    )
     # Side walls use a single uninterrupted plaster surface without wall-mounted posters.
 
     # Both side walls intentionally stay as smooth, uninterrupted plaster planes.\n
