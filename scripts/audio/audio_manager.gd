@@ -14,10 +14,25 @@ const AA_MSAA_4X := 5
 const AA_MSAA_8X := 6
 const AA_TAA := 7
 
+const GRAPHICS_LOW := 0
+const GRAPHICS_MEDIUM := 1
+const GRAPHICS_HIGH := 2
+const GRAPHICS_ULTRA := 3
+const GRAPHICS_CUSTOM := 4
+
 var music_volume: float = 1.0
 var effects_volume: float = 1.0
 var antialiasing_mode: int = AA_FSR2
 var anisotropic_filtering: int = 4
+var graphics_preset: int = GRAPHICS_HIGH
+var graphics_render_scale: float = 1.0
+var graphics_ssao_enabled: bool = true
+var graphics_ssao_intensity: float = 0.65
+var graphics_ssr_enabled: bool = true
+var graphics_ssr_max_steps: int = 64
+var graphics_glow_enabled: bool = true
+var graphics_glow_intensity: float = 0.35
+var graphics_volumetric_fog_enabled: bool = false
 
 var controller_swing_threshold: float = 50.0
 var controller_minimum_throw_strength: float = 0.30
@@ -43,6 +58,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_rng.randomize()
 	_load_user_settings()
+	get_tree().node_added.connect(_on_tree_node_added)
 	_ensure_audio_bus("Music", 0.0)
 	_ensure_audio_bus("SFX", 0.0)
 	_ensure_audio_bus("Physics", 0.0)
@@ -87,7 +103,16 @@ func _load_user_settings() -> void:
 	music_volume = clampf(float(config.get_value("audio", "music_volume", 1.0)), 0.0, 1.0)
 	effects_volume = clampf(float(config.get_value("audio", "effects_volume", 1.0)), 0.0, 1.0)
 	antialiasing_mode = clampi(int(config.get_value("graphics", "antialiasing_mode", AA_FSR2)), AA_FSR2, AA_TAA)
-	anisotropic_filtering = clampi(int(config.get_value("graphics", "anisotropic_filtering", 4)), 0, 4)
+	 anisotropic_filtering = clampi(int(config.get_value("graphics", "anisotropic_filtering", 4)), 0, 4)
+	graphics_preset = clampi(int(config.get_value("graphics", "preset", GRAPHICS_HIGH)), GRAPHICS_LOW, GRAPHICS_CUSTOM)
+	graphics_render_scale = clampf(float(config.get_value("graphics", "render_scale", 1.0)), 0.6, 1.0)
+	graphics_ssao_enabled = bool(config.get_value("graphics", "ssao_enabled", true))
+	graphics_ssao_intensity = clampf(float(config.get_value("graphics", "ssao_intensity", 0.65)), 0.0, 1.5)
+	graphics_ssr_enabled = bool(config.get_value("graphics", "ssr_enabled", true))
+	graphics_ssr_max_steps = clampi(int(config.get_value("graphics", "ssr_max_steps", 64)), 16, 128)
+	graphics_glow_enabled = bool(config.get_value("graphics", "glow_enabled", true))
+	graphics_glow_intensity = clampf(float(config.get_value("graphics", "glow_intensity", 0.35)), 0.0, 1.0)
+	graphics_volumetric_fog_enabled = bool(config.get_value("graphics", "volumetric_fog_enabled", false))
 
 	controller_swing_threshold = clampf(float(config.get_value("controller", "swing_threshold", 50.0)), 20.0, 100.0)
 	controller_minimum_throw_strength = clampf(float(config.get_value("controller", "minimum_throw_strength", 0.30)), 0.10, 0.60)
@@ -101,6 +126,15 @@ func _save_user_settings() -> void:
 	config.set_value("audio", "effects_volume", effects_volume)
 	config.set_value("graphics", "antialiasing_mode", antialiasing_mode)
 	config.set_value("graphics", "anisotropic_filtering", anisotropic_filtering)
+	config.set_value("graphics", "preset", graphics_preset)
+	config.set_value("graphics", "render_scale", graphics_render_scale)
+	config.set_value("graphics", "ssao_enabled", graphics_ssao_enabled)
+	config.set_value("graphics", "ssao_intensity", graphics_ssao_intensity)
+	config.set_value("graphics", "ssr_enabled", graphics_ssr_enabled)
+	config.set_value("graphics", "ssr_max_steps", graphics_ssr_max_steps)
+	config.set_value("graphics", "glow_enabled", graphics_glow_enabled)
+	config.set_value("graphics", "glow_intensity", graphics_glow_intensity)
+	config.set_value("graphics", "volumetric_fog_enabled", graphics_volumetric_fog_enabled)
 	config.set_value("controller", "swing_threshold", controller_swing_threshold)
 	config.set_value("controller", "minimum_throw_strength", controller_minimum_throw_strength)
 	config.set_value("controller", "tilt_dead_zone_degrees", controller_tilt_dead_zone_degrees)
@@ -129,39 +163,165 @@ func _set_bus_volume(bus_name: String, volume: float) -> void:
 
 func _apply_graphics_settings() -> void:
 	var viewport := get_tree().root as Viewport
-	if viewport == null:
+	if viewport != null:
+		viewport.msaa_3d = Viewport.MSAA_DISABLED
+		viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+		viewport.use_taa = false
+		viewport.scaling_3d_scale = graphics_render_scale
+
+		match antialiasing_mode:
+			AA_FSR2:
+				viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
+			AA_DISABLED:
+				viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+			AA_FXAA:
+				viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+				viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+			AA_SMAA:
+				viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+				viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA
+			AA_MSAA_2X:
+				viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+				viewport.msaa_3d = Viewport.MSAA_2X
+			AA_MSAA_4X:
+				viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+				viewport.msaa_3d = Viewport.MSAA_4X
+			AA_MSAA_8X:
+				viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+				viewport.msaa_3d = Viewport.MSAA_8X
+			AA_TAA:
+				viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+				viewport.use_taa = true
+
+		viewport.anisotropic_filtering_level = anisotropic_filtering
+
+	var world_environments := get_tree().root.find_children("*", "WorldEnvironment", true, false)
+	for world_node in world_environments:
+		_apply_environment_settings(world_node as WorldEnvironment)
+
+
+func _on_tree_node_added(node: Node) -> void:
+	if node is WorldEnvironment:
+		_apply_environment_settings(node as WorldEnvironment)
+
+
+func _apply_environment_settings(world: WorldEnvironment) -> void:
+	if world == null or world.environment == null:
 		return
 
-	viewport.msaa_3d = Viewport.MSAA_DISABLED
-	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
-	viewport.use_taa = false
-	viewport.scaling_3d_scale = 1.0
+	var environment := world.environment
+	var rendering_method := RenderingServer.get_current_rendering_method()
+	var supports_ssao := rendering_method != "mobile"
+	var supports_forward_plus := rendering_method == "forward_plus"
 
-	match antialiasing_mode:
-		AA_FSR2:
-			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
-		AA_DISABLED:
-			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-		AA_FXAA:
-			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-			viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
-		AA_SMAA:
-			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-			viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA
-		AA_MSAA_2X:
-			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-			viewport.msaa_3d = Viewport.MSAA_2X
-		AA_MSAA_4X:
-			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-			viewport.msaa_3d = Viewport.MSAA_4X
-		AA_MSAA_8X:
-			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-			viewport.msaa_3d = Viewport.MSAA_8X
-		AA_TAA:
-			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-			viewport.use_taa = true
+	environment.ssao_enabled = graphics_ssao_enabled and supports_ssao
+	environment.ssao_radius = 0.9
+	environment.ssao_intensity = graphics_ssao_intensity
+	environment.ssr_enabled = graphics_ssr_enabled and supports_forward_plus
+	environment.ssr_max_steps = graphics_ssr_max_steps
+	environment.glow_enabled = graphics_glow_enabled
+	environment.glow_intensity = graphics_glow_intensity
+	environment.volumetric_fog_enabled = graphics_volumetric_fog_enabled and supports_forward_plus
+	if environment.volumetric_fog_enabled:
+		environment.volumetric_fog_density = 0.003
+		environment.volumetric_fog_length = 24.0
 
-	viewport.anisotropic_filtering_level = anisotropic_filtering
+
+func _apply_graphics_preset_values(preset: int) -> void:
+	match preset:
+		GRAPHICS_LOW:
+			graphics_render_scale = 0.75
+			graphics_ssao_enabled = false
+			graphics_ssao_intensity = 0.35
+			graphics_ssr_enabled = false
+			graphics_ssr_max_steps = 32
+			graphics_glow_enabled = false
+			graphics_glow_intensity = 0.2
+			graphics_volumetric_fog_enabled = false
+			antialiasing_mode = AA_FSR2
+			anisotropic_filtering = 1
+		GRAPHICS_MEDIUM:
+			graphics_render_scale = 0.85
+			graphics_ssao_enabled = true
+			graphics_ssao_intensity = 0.45
+			graphics_ssr_enabled = false
+			graphics_ssr_max_steps = 48
+			graphics_glow_enabled = true
+			graphics_glow_intensity = 0.25
+			graphics_volumetric_fog_enabled = false
+			antialiasing_mode = AA_FSR2
+			anisotropic_filtering = 2
+		GRAPHICS_HIGH:
+			graphics_render_scale = 1.0
+			graphics_ssao_enabled = true
+			graphics_ssao_intensity = 0.65
+			graphics_ssr_enabled = true
+			graphics_ssr_max_steps = 64
+			graphics_glow_enabled = true
+			graphics_glow_intensity = 0.35
+			graphics_volumetric_fog_enabled = false
+			antialiasing_mode = AA_FSR2
+			anisotropic_filtering = 3
+		GRAPHICS_ULTRA:
+			graphics_render_scale = 1.0
+			graphics_ssao_enabled = true
+			graphics_ssao_intensity = 0.85
+			graphics_ssr_enabled = true
+			graphics_ssr_max_steps = 96
+			graphics_glow_enabled = true
+			graphics_glow_intensity = 0.45
+			graphics_volumetric_fog_enabled = true
+			antialiasing_mode = AA_FSR2
+			anisotropic_filtering = 4
+
+
+func set_graphics_preset(value: int) -> void:
+	graphics_preset = clampi(value, GRAPHICS_LOW, GRAPHICS_CUSTOM)
+	if graphics_preset != GRAPHICS_CUSTOM:
+		_apply_graphics_preset_values(graphics_preset)
+	_apply_graphics_settings()
+	_save_user_settings()
+
+
+func _mark_graphics_custom() -> void:
+	graphics_preset = GRAPHICS_CUSTOM
+	_apply_graphics_settings()
+	_save_user_settings()
+
+
+func set_graphics_render_scale(value: float) -> void:
+	graphics_render_scale = clampf(value, 0.6, 1.0)
+	_mark_graphics_custom()
+
+
+func set_graphics_ssao_enabled(value: bool) -> void:
+	graphics_ssao_enabled = value
+	_mark_graphics_custom()
+
+
+func set_graphics_ssao_intensity(value: float) -> void:
+	graphics_ssao_intensity = clampf(value, 0.0, 1.5)
+	_mark_graphics_custom()
+
+
+func set_graphics_ssr_enabled(value: bool) -> void:
+	graphics_ssr_enabled = value
+	_mark_graphics_custom()
+
+
+func set_graphics_ssr_max_steps(value: int) -> void:
+	graphics_ssr_max_steps = clampi(value, 16, 128)
+	_mark_graphics_custom()
+
+
+func set_graphics_glow_enabled(value: bool) -> void:
+	graphics_glow_enabled = value
+	_mark_graphics_custom()
+
+
+func set_graphics_volumetric_fog_enabled(value: bool) -> void:
+	graphics_volumetric_fog_enabled = value
+	_mark_graphics_custom()
 
 
 func set_music_volume(value: float) -> void:
@@ -178,14 +338,12 @@ func set_effects_volume(value: float) -> void:
 
 func set_antialiasing_mode(value: int) -> void:
 	antialiasing_mode = clampi(value, AA_FSR2, AA_TAA)
-	_apply_graphics_settings()
-	_save_user_settings()
+	_mark_graphics_custom()
 
 
 func set_anisotropic_filtering(value: int) -> void:
 	anisotropic_filtering = clampi(value, 0, 4)
-	_apply_graphics_settings()
-	_save_user_settings()
+	_mark_graphics_custom()
 
 
 func set_controller_swing_threshold(value: float) -> void:
@@ -211,8 +369,8 @@ func set_controller_tilt_adjustment_strength(value: float) -> void:
 func reset_user_settings() -> void:
 	music_volume = 1.0
 	effects_volume = 1.0
-	antialiasing_mode = AA_FSR2
-	anisotropic_filtering = 4
+	graphics_preset = GRAPHICS_HIGH
+	_apply_graphics_preset_values(GRAPHICS_HIGH)
 	controller_swing_threshold = 50.0
 	controller_minimum_throw_strength = 0.30
 	controller_tilt_dead_zone_degrees = 0.0
