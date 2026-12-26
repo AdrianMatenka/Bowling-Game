@@ -1524,7 +1524,7 @@ def make_classic_wall_poster(side, y, heading, subtitle, frame_mat, paper_mat, b
         cube("Classic_Poster_Brass_Rule", (text_x, y, z + z_offset),
              (0.012, 1.20, 0.025), brass_mat, 0.006)
     # Keep poster typography inside the narrow frame: two short lines, no overhang.
-    wrapped_heading = heading.replace(" ", "\\n", 1)
+    wrapped_heading = heading.replace(" ", chr(10), 1)
     make_wall_text(wrapped_heading, (text_x + side * 0.012, y, z + 0.34),
                    (0, side, 0), (side, 0, 0), 0.115, ink_mat, "Classic_Poster_Heading")
     sphere("Classic_Poster_Bowling_Ball_Icon",
@@ -1613,7 +1613,7 @@ def make_classic_side_wall_decor(walnut_mat, inset_mat, brass_mat, glow_mat,
     for side in (1, -1):
         make_classic_wainscoting(side, walnut_mat, inset_mat, brass_mat)
         for y, heading, subtitle in (
-            (-7.7, "LEAGUE NIGHT", "BOWL WITH FRIENDS"),
+            (-5.9, "LEAGUE NIGHT", "BOWL WITH FRIENDS"),
             (4.2, "STRIKE CLUB", "EST. 1978"),
             (15.0, "BOWLING CLASSICS", "GOOD TIMES"),
         ):
@@ -1788,7 +1788,7 @@ def make_front_lounge_feature_wall(center_x, wall_center_y, room_width,
     )
 
     # Compact side plaques balance the centrepiece without crowding the wall.
-    for side, title in ((-1, "OPEN\\nBOWLING"), (1, "LEAGUE\\nNIGHTS")):
+    for side, title in ((-1, "OPEN" + chr(10) + "BOWLING"), (1, "LEAGUE" + chr(10) + "NIGHTS")):
         x = center_x + side * 4.78
         plaque_y = face_y - 0.13
         cube(
