@@ -64,25 +64,39 @@ jobs:
       - name: Import project resources
         shell: pwsh
         run: |
-          godot --headless --path . --import --verbose --log-file ".godot/import.log"
-          $importExitCode = $LASTEXITCODE
-          if ($importExitCode -ne 0) {
+          $godotCommand = Get-Command "godot.exe" -ErrorAction SilentlyContinue
+          if (-not $godotCommand) { $godotCommand = Get-Command "godot" -ErrorAction Stop }
+          $godotExe = $godotCommand.Source
+          if (-not $godotExe -or -not (Test-Path $godotExe)) {
+            throw "Could not resolve the Godot executable. Command: $($godotCommand | Out-String)"
+          }
+          Write-Host "Using Godot executable: $godotExe"
+          $process = Start-Process -FilePath $godotExe -ArgumentList @("--headless", "--path", ".", "--import", "--verbose", "--log-file", ".godot/import.log") -NoNewWindow -Wait -PassThru
+          if ($process.ExitCode -ne 0) {
             if (Test-Path ".godot/import.log") { Get-Content ".godot/import.log" | Write-Output }
-            throw "Godot resource import failed with exit code $importExitCode."
+            throw "Godot resource import failed with exit code $($process.ExitCode)."
           }
 
       - name: Run headless startup smoke test
         shell: pwsh
         run: |
-          godot --headless --path . --quit-after 120
-          if ($LASTEXITCODE -ne 0) { throw "Godot startup smoke test failed." }
+          $godotCommand = Get-Command "godot.exe" -ErrorAction SilentlyContinue
+          if (-not $godotCommand) { $godotCommand = Get-Command "godot" -ErrorAction Stop }
+          $godotExe = $godotCommand.Source
+          if (-not $godotExe -or -not (Test-Path $godotExe)) { throw "Could not resolve the Godot executable." }
+          $process = Start-Process -FilePath $godotExe -ArgumentList @("--headless", "--path", ".", "--quit-after", "120") -NoNewWindow -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Godot startup smoke test failed with exit code $($process.ExitCode)." }
 
       - name: Export Windows release executable
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "dist/package" | Out-Null
-          godot --headless --path . --export-release "Windows Desktop" "dist/package/BowlingGame.exe"
-          if ($LASTEXITCODE -ne 0) { throw "Godot Windows release export failed." }
+          $godotCommand = Get-Command "godot.exe" -ErrorAction SilentlyContinue
+          if (-not $godotCommand) { $godotCommand = Get-Command "godot" -ErrorAction Stop }
+          $godotExe = $godotCommand.Source
+          if (-not $godotExe -or -not (Test-Path $godotExe)) { throw "Could not resolve the Godot executable." }
+          $process = Start-Process -FilePath $godotExe -ArgumentList @("--headless", "--path", ".", "--export-release", "Windows Desktop", "dist/package/BowlingGame.exe") -NoNewWindow -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Godot Windows release export failed with exit code $($process.ExitCode)." }
           if (-not (Test-Path "dist/package/BowlingGame.exe")) { throw "Exported executable was not found." }
 
       - name: Include MinGW runtime dependencies and quick-start instructions
