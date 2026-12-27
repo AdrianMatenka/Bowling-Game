@@ -2288,6 +2288,21 @@ def main():
         bpy.context.view_layer.objects.active = origin_objects[0]
         bpy.ops.object.origin_set(type="ORIGIN_GEOMETRY", center="BOUNDS")
     bpy.ops.object.select_all(action="SELECT")
+
+    # Apply the user-approved review layout and procedural wall/ceiling materials
+    # only for the production bake. Preview generation remains non-destructive.
+    if __import__("os").environ.get("BLENDER_HALL_APPLY_REVIEW", "").strip() == "1":
+        review_script = ROOT / "blender" / "prepare_hall_review.py"
+        if not review_script.exists():
+            raise FileNotFoundError("Approved hall review script is missing: " + str(review_script))
+        review_namespace = {
+            "__name__": "__main__",
+            "__file__": str(review_script),
+        }
+        exec(compile(review_script.read_text(encoding="utf-8"), str(review_script), "exec"), review_namespace)
+        bpy.context.view_layer.update()
+        bpy.ops.object.select_all(action="SELECT")
+
     bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
 
     # Quick preview mode: save the editable .blend and skip the expensive GLB bake/export.
