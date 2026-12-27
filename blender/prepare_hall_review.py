@@ -38,6 +38,8 @@ def shift_named_objects(prefixes, offset_y):
 def duplicate_last_row(prefix, offsets):
     """Continue repeated wall details using the last existing row on each side."""
     sources = [obj for obj in bpy.data.objects if obj.name.startswith(prefix)]
+    if prefix == "Classic_Wainscot_Inset":
+        sources = [obj for obj in sources if not obj.name.startswith("Classic_Wainscot_Inset_Trim")]
     if not sources:
         return 0
 
