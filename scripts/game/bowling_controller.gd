@@ -261,7 +261,7 @@ func _process_game_over_controllers() -> void:
 
 	for index in range(game_over_controllers.size()):
 		var entry: Dictionary = game_over_controllers[index]
-		var end_controller: DSUController = entry.get("controller")
+		var end_controller := entry.get("controller") as DSUController
 		if end_controller == null:
 			continue
 
