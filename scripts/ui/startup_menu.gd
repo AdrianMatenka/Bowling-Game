@@ -248,9 +248,8 @@ func _start_menu_camera_tour() -> void:
 		_append_menu_camera_transition(shot)
 		_menu_camera_tour_tween.tween_interval(float(shot["hold"]))
 
-	# Return smoothly to the opening wide shot before the cycle repeats.
+	# Return smoothly to the opening wide shot; the loop's first interval holds it.
 	_append_menu_camera_transition(first_shot)
-	_menu_camera_tour_tween.tween_interval(float(first_shot["hold"]))
 
 
 func _append_menu_camera_transition(shot: Dictionary) -> void:
