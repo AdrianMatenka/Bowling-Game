@@ -170,14 +170,20 @@ jobs:
         shell: pwsh
         run: |
           $packageRoot = (Resolve-Path "dist/package").Path
-          $nativeLibrary = Join-Path $packageRoot "gdextension/bin/bowling.dll"
-          if (-not (Test-Path $nativeLibrary)) {
-            throw "Exported GDExtension was not found at gdextension/bin/bowling.dll."
+          $sourceExtensionDirectory = (Resolve-Path "gdextension/bin").Path
+          $sourceNativeLibrary = Join-Path $sourceExtensionDirectory "bowling.dll"
+          if (-not (Test-Path $sourceNativeLibrary)) {
+            throw "Compiled GDExtension was not found at gdextension/bin/bowling.dll."
           }
 
+          # Godot stores the .gdextension descriptor in the PCK, but the native
+          # library must be shipped as a loose file at the path declared in it.
+          $packageExtensionDirectory = Join-Path $packageRoot "gdextension/bin"
+          New-Item -ItemType Directory -Force -Path $packageExtensionDirectory | Out-Null
+          Copy-Item $sourceNativeLibrary -Destination $packageExtensionDirectory -Force
+          $nativeLibrary = Join-Path $packageExtensionDirectory "bowling.dll"
+
           # Reuse the complete runtime dependency set staged before Godot import.
-          $sourceExtensionDirectory = (Resolve-Path "gdextension/bin").Path
-          $packageExtensionDirectory = Split-Path $nativeLibrary
           $runtimeLibraries = Get-ChildItem -LiteralPath $sourceExtensionDirectory -Filter "*.dll" |
             Where-Object { $_.Name -ne "bowling.dll" }
           foreach ($runtimeLibrary in $runtimeLibraries) {
