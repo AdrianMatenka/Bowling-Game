@@ -8,6 +8,7 @@ on:
       - blender/generate_bowling_pin.py
       - blender/generate_bowling_ball.py
       - blender/generate_bowling_hall.py
+      - blender/prepare_hall_review.py
       - .github/workflows/build-bowling-hall.yml
   workflow_dispatch:
 
@@ -45,7 +46,7 @@ jobs:
           else
             echo "ball=false" >> "$GITHUB_OUTPUT"
           fi
-          if grep -Fxq "blender/generate_bowling_hall.py" <<< "$FILES" || grep -Fxq ".github/workflows/build-bowling-hall.yml" <<< "$FILES"; then
+          if grep -Fxq "blender/generate_bowling_hall.py" <<< "$FILES" || grep -Fxq "blender/prepare_hall_review.py" <<< "$FILES" || grep -Fxq ".github/workflows/build-bowling-hall.yml" <<< "$FILES"; then
             echo "hall=true" >> "$GITHUB_OUTPUT"
           else
             echo "hall=false" >> "$GITHUB_OUTPUT"
@@ -53,7 +54,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
             echo "hall=true" >> "$GITHUB_OUTPUT"
             echo "any=true" >> "$GITHUB_OUTPUT"
-          elif grep -Eq "^blender/generate_bowling_(pin|ball|hall)\\.py$|^\\.github/workflows/build-bowling-hall\\.yml$" <<< "$FILES"; then
+          elif grep -Eq "^blender/generate_bowling_(pin|ball|hall)\\.py$|^blender/prepare_hall_review\\.py$|^\\.github/workflows/build-bowling-hall\\.yml$" <<< "$FILES"; then
             echo "any=true" >> "$GITHUB_OUTPUT"
           else
             echo "any=false" >> "$GITHUB_OUTPUT"
@@ -67,6 +68,8 @@ jobs:
 
       - name: Bake the hall PBR materials and export the Godot environment
         if: steps.changed.outputs.hall == 'true'
+        env:
+          BLENDER_HALL_APPLY_REVIEW: "1"
         run: blender --background --python blender/generate_bowling_hall.py
 
       - name: Bake the pin materials and export the Godot model
