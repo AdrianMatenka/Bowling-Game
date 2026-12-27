@@ -188,7 +188,7 @@ func _get_menu_camera_shots() -> Array[Dictionary]:
 	return [
 		{
 			# Wide establishing shot: reuse the previously working static menu view.
-			"position": Vector3(5.5, 4.2, 10.0),
+			"position": Vector3(0.0, 4.0, 10.0),
 			"target": Vector3(-0.2, 1.0, -6.5),
 			"fov": 63.0,
 			"move": 7.5,
@@ -228,9 +228,9 @@ func _get_menu_camera_shots() -> Array[Dictionary]:
 		},
 		{
 			# Lounge fly-by from inside the room, facing the sofas and club wall.
-			"position": Vector3(-1.8, 2.8, 15.0),
-			"target": Vector3(-0.8, 1.2, 18.2),
-			"fov": 61.0,
+			"position": Vector3(0.0, 3.8, 10.8),
+			"target": Vector3(0.0, 1.2, 20.5),
+			"fov": 64.0,
 			"move": 7.0,
 			"hold": 1.8,
 		},
