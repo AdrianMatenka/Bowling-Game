@@ -218,7 +218,7 @@ func set_game_over_controls_active(enabled: bool) -> void:
 	game_over_controls_active = enabled
 	if not enabled:
 		for entry in game_over_controllers:
-			var end_controller: DSUController = entry.get("controller")
+			var end_controller := entry.get("controller") as DSUController
 			if end_controller != null:
 				end_controller.disconnect_from_phone()
 		game_over_controllers.clear()
@@ -249,6 +249,7 @@ func set_game_over_controls_active(enabled: bool) -> void:
 			"player_name": player.display_name,
 			"button_a_previous": false,
 			"button_b_previous": false,
+			"input_armed": false,
 		})
 		print("Results-screen controller listener started for ", player.display_name)
 
@@ -271,15 +272,23 @@ func _process_game_over_controllers() -> void:
 		var button_b := bool(data.get("button_b", false)) if is_connected else false
 		var button_a_previous := bool(entry.get("button_a_previous", false))
 		var button_b_previous := bool(entry.get("button_b_previous", false))
+		var input_armed := bool(entry.get("input_armed", false))
 
-		if selected_action.is_empty() and is_connected:
+		if is_connected and not input_armed:
+			# Sample the initial button state first so a button held during the
+			# final throw cannot immediately trigger a restart or menu exit.
+			button_a_previous = button_a
+			button_b_previous = button_b
+			input_armed = true
+		elif selected_action == &"" and is_connected:
 			if button_a and not button_a_previous:
 				selected_action = &"continue"
 			elif button_b and not button_b_previous:
 				selected_action = &"menu"
 
-		entry["button_a_previous"] = button_a
-		entry["button_b_previous"] = button_b
+		entry["button_a_previous"] = button_a if is_connected else false
+		entry["button_b_previous"] = button_b if is_connected else false
+		entry["input_armed"] = input_armed if is_connected else false
 		game_over_controllers[index] = entry
 
 	# Emit after polling every client. The receiver can safely close this listener
