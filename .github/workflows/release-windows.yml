@@ -18,16 +18,11 @@ jobs:
   build-windows:
     name: Build Windows x86_64 package
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
 
     steps:
       - name: Check out source
         uses: actions/checkout@v4
-
-      - name: Set up Blender 5.3 for .blend resource import
-        uses: bradyajohnston/setup-blender@v5
-        with:
-          version: "5.3"
 
       - name: Set up Godot 4.8 and Windows export templates
         uses: chickensoft-games/setup-godot@v2
@@ -61,6 +56,55 @@ jobs:
           test -f bin/bowling.dll
           echo "Release GDExtension built successfully."
 
+      - name: Stage MinGW runtime dependencies for Godot validation
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $nativeLibrary = (Resolve-Path "gdextension/bin/bowling.dll").Path
+          $targetDirectory = Split-Path $nativeLibrary
+          $toolchainBin = Join-Path $env:MSYS2_LOCATION "ucrt64/bin"
+          $objdump = Join-Path $toolchainBin "objdump.exe"
+          if (-not (Test-Path $objdump)) { throw "MinGW objdump was not found." }
+
+          # Copy MinGW DLL dependencies and their transitive dependencies beside bowling.dll.
+          $pending = [System.Collections.Generic.Queue[string]]::new()
+          $pending.Enqueue($nativeLibrary)
+          $processed = @{}
+          $copied = @{}
+          while ($pending.Count -gt 0) {
+            $binary = $pending.Dequeue()
+            $binaryKey = $binary.ToLowerInvariant()
+            if ($processed.ContainsKey($binaryKey)) { continue }
+            $processed[$binaryKey] = $true
+
+            $dependencies = & $objdump -p $binary | ForEach-Object {
+              if ($_ -match "DLL Name:\s*(.+)$") { $Matches[1].Trim() }
+            } | Sort-Object -Unique
+
+            foreach ($dependency in $dependencies) {
+              $source = Join-Path $toolchainBin $dependency
+              if (-not (Test-Path $source)) { continue }
+
+              $destination = Join-Path $targetDirectory $dependency
+              if (-not (Test-Path $destination)) {
+                Copy-Item $source -Destination $destination -Force
+              }
+              $copied[$dependency] = $true
+              $sourceKey = $source.ToLowerInvariant()
+              if (-not $processed.ContainsKey($sourceKey)) {
+                $pending.Enqueue($source)
+              }
+            }
+          }
+
+          foreach ($required in @("libstdc++-6.dll", "libgcc_s_seh-1.dll")) {
+            if (-not (Test-Path (Join-Path $targetDirectory $required))) {
+              throw "Required MinGW runtime dependency was not staged: $required"
+            }
+          }
+          Write-Host "Staged MinGW runtime DLLs: $($copied.Keys -join ', ')"
+
       - name: Import project resources
         shell: pwsh
         run: |
@@ -76,6 +120,13 @@ jobs:
             if (Test-Path ".godot/import.log") { Get-Content ".godot/import.log" | Write-Output }
             throw "Godot resource import failed with exit code $($process.ExitCode)."
           }
+          if (Test-Path ".godot/import.log") {
+            $importLog = Get-Content ".godot/import.log" -Raw
+            if ($importLog -match "ERROR:|SCRIPT ERROR:") {
+              Get-Content ".godot/import.log" | Write-Output
+              throw "Godot resource import reported errors."
+            }
+          }
 
       - name: Run headless startup smoke test
         shell: pwsh
@@ -84,8 +135,24 @@ jobs:
           if (-not $godotCommand) { $godotCommand = Get-Command "godot" -ErrorAction Stop }
           $godotExe = $godotCommand.Source
           if (-not $godotExe -or -not (Test-Path $godotExe)) { throw "Could not resolve the Godot executable." }
-          $process = Start-Process -FilePath $godotExe -ArgumentList @("--headless", "--path", ".", "--quit-after", "120") -NoNewWindow -Wait -PassThru
-          if ($process.ExitCode -ne 0) { throw "Godot startup smoke test failed with exit code $($process.ExitCode)." }
+          $process = Start-Process -FilePath $godotExe -ArgumentList @("--headless", "--path", ".", "--quit-after", "30", "--log-file", ".godot/smoke-test.log") -NoNewWindow -PassThru
+          if (-not $process.WaitForExit(90000)) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            if (Test-Path ".godot/smoke-test.log") { Get-Content ".godot/smoke-test.log" | Write-Output }
+            throw "Godot startup smoke test exceeded 90 seconds."
+          }
+          $process.Refresh()
+          if ($process.ExitCode -ne 0) {
+            if (Test-Path ".godot/smoke-test.log") { Get-Content ".godot/smoke-test.log" | Write-Output }
+            throw "Godot startup smoke test failed with exit code $($process.ExitCode)."
+          }
+          if (Test-Path ".godot/smoke-test.log") {
+            $smokeLog = Get-Content ".godot/smoke-test.log" -Raw
+            if ($smokeLog -match "SCRIPT ERROR:|Failed to load script|Can.t open dynamic library|Failed to load GDExtension") {
+              Get-Content ".godot/smoke-test.log" | Write-Output
+              throw "Godot startup smoke test reported script or GDExtension errors."
+            }
+          }
 
       - name: Export Windows release executable
         shell: pwsh
@@ -101,8 +168,6 @@ jobs:
 
       - name: Include MinGW runtime dependencies and quick-start instructions
         shell: pwsh
-        env:
-          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
         run: |
           $packageRoot = (Resolve-Path "dist/package").Path
           $nativeLibrary = Join-Path $packageRoot "gdextension/bin/bowling.dll"
@@ -110,27 +175,22 @@ jobs:
             throw "Exported GDExtension was not found at gdextension/bin/bowling.dll."
           }
 
-          $toolchainBin = Join-Path $env:MSYS2_LOCATION "ucrt64/bin"
-          $objdump = Join-Path $toolchainBin "objdump.exe"
-          if (-not (Test-Path $objdump)) { throw "MinGW objdump was not found." }
-
-          $dependencies = & $objdump -p $nativeLibrary | ForEach-Object {
-            if ($_ -match "DLL Name:\s*(.+)$") { $Matches[1].Trim() }
-          } | Sort-Object -Unique
-
-          $copied = @()
-          foreach ($dependency in $dependencies) {
-            $source = Join-Path $toolchainBin $dependency
-            if (Test-Path $source) {
-              Copy-Item $source -Destination $packageRoot -Force
-              Copy-Item $source -Destination (Split-Path $nativeLibrary) -Force
-              $copied += $dependency
-            }
+          # Reuse the complete runtime dependency set staged before Godot import.
+          $sourceExtensionDirectory = (Resolve-Path "gdextension/bin").Path
+          $packageExtensionDirectory = Split-Path $nativeLibrary
+          $runtimeLibraries = Get-ChildItem -LiteralPath $sourceExtensionDirectory -Filter "*.dll" |
+            Where-Object { $_.Name -ne "bowling.dll" }
+          foreach ($runtimeLibrary in $runtimeLibraries) {
+            Copy-Item $runtimeLibrary.FullName -Destination $packageRoot -Force
+            Copy-Item $runtimeLibrary.FullName -Destination $packageExtensionDirectory -Force
           }
 
           foreach ($required in @("libstdc++-6.dll", "libgcc_s_seh-1.dll")) {
-            if (-not ($copied -contains $required)) {
+            if (-not (Test-Path (Join-Path $packageRoot $required))) {
               throw "Required MinGW runtime dependency was not packaged: $required"
+            }
+            if (-not (Test-Path (Join-Path $packageExtensionDirectory $required))) {
+              throw "Required MinGW runtime dependency is missing beside bowling.dll: $required"
             }
           }
 
