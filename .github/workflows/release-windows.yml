@@ -95,7 +95,7 @@ jobs:
           if (-not (Test-Path $objdump)) { throw "MinGW objdump was not found." }
 
           $dependencies = & $objdump -p $nativeLibrary | ForEach-Object {
-            if ($_ -match "DLL Name:\\s*(.+)$") { $Matches[1].Trim() }
+            if ($_ -match "DLL Name:\s*(.+)$") { $Matches[1].Trim() }
           } | Sort-Object -Unique
 
           $copied = @()
