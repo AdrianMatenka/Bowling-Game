@@ -181,56 +181,55 @@ func _process(_delta: float) -> void:
 
 
 func _get_menu_camera_shots() -> Array[Dictionary]:
-	# main.tscn mirrors the imported hall on X/Z. The current room envelope is
-	# about X=-6.97..5.45 and Z=-19.2..12.6; the approved Blender update extends
-	# the lounge end farther to -24.2. Keep the whole camera path inside the
-	# conservative, shorter envelope so it is safe before and after that GLB update.
-	# Every shot changes both camera position and look target to reveal a new area.
+	# The rear pin wall is immediately behind PinFormation at Z ~= -7.7.
+	# Keep all camera positions on the playable / lounge side of that wall.
+	# The lounge is at the positive-Z end of the hall. Targets are varied so the
+	# tour explores the lanes, approach, ball returns and seating rather than one point.
 	return [
 		{
-			# Wide establishing shot from the player approach, looking toward the pins.
-			"position": Vector3(0.0, 3.8, -8.6),
-			"target": Vector3(0.0, 1.2, 0.8),
-			"fov": 67.0,
+			# Wide establishing shot: reuse the previously working static menu view.
+			"position": Vector3(5.5, 4.2, 10.0),
+			"target": Vector3(-0.2, 1.0, -6.5),
+			"fov": 63.0,
 			"move": 7.5,
-			"hold": 1.6,
+			"hold": 1.8,
 		},
 		{
-			# Low tracking angle along the right half of the lanes.
-			"position": Vector3(4.0, 1.9, -4.0),
-			"target": Vector3(0.4, 0.9, 4.7),
-			"fov": 57.0,
-			"move": 6.5,
-			"hold": 1.4,
-		},
-		{
-			# Reverse view from behind the pin area, looking back down the lanes.
-			"position": Vector3(1.2, 2.9, 10.1),
-			"target": Vector3(-0.2, 1.0, 3.2),
-			"fov": 60.0,
+			# Low tracking angle alongside the right-hand lanes, looking toward the pins.
+			"position": Vector3(4.0, 1.65, 4.0),
+			"target": Vector3(0.0, 0.8, -6.2),
+			"fov": 55.0,
 			"move": 6.0,
 			"hold": 1.5,
 		},
 		{
-			# Diagonal side view that exposes the left lanes, gutters and separators.
-			"position": Vector3(-4.7, 2.5, 0.0),
-			"target": Vector3(-1.2, 1.1, -4.0),
+			# Reverse wide view from the approach end, looking back across the lanes.
+			"position": Vector3(1.2, 2.9, 13.2),
+			"target": Vector3(-0.2, 1.0, -4.8),
+			"fov": 60.0,
+			"move": 6.0,
+			"hold": 1.6,
+		},
+		{
+			# Diagonal view of the left lanes, gutters and separators.
+			"position": Vector3(-4.7, 2.5, 1.0),
+			"target": Vector3(-1.2, 1.1, -5.2),
 			"fov": 59.0,
 			"move": 6.2,
 			"hold": 1.5,
 		},
 		{
-			# Ball-return area, with the lounge visible deeper in the room.
-			"position": Vector3(2.8, 2.3, -10.5),
-			"target": Vector3(2.2, 1.05, -13.4),
+			# Ball-return area between the lanes and lounge.
+			"position": Vector3(2.8, 2.3, 11.8),
+			"target": Vector3(2.2, 1.05, 15.7),
 			"fov": 55.0,
 			"move": 6.8,
 			"hold": 1.5,
 		},
 		{
-			# Lounge fly-by from inside the room, not from behind the front wall.
-			"position": Vector3(0.2, 3.0, -14.0),
-			"target": Vector3(-0.2, 1.2, -17.4),
+			# Lounge fly-by from inside the room, facing the sofas and club wall.
+			"position": Vector3(-1.8, 2.8, 15.0),
+			"target": Vector3(-0.8, 1.2, 18.2),
 			"fov": 61.0,
 			"move": 7.0,
 			"hold": 1.8,
