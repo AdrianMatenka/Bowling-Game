@@ -56,7 +56,7 @@ jobs:
           git clone --no-checkout https://github.com/godotengine/godot-cpp.git ../../libraries/godot-cpp
           git -C ../../libraries/godot-cpp fetch --depth 1 origin 7d69bf214ce5f4bd2a75ce9047f606bdd536e679
           git -C ../../libraries/godot-cpp checkout --detach FETCH_HEAD
-          scons platform=windows target=template_release arch=x86_64 -j2
+          scons platform=windows target=template_release arch=x86_64 use_mingw=yes mingw_prefix= use_static_cpp=no -j2
           test -f bin/bowling.dll
           echo "Release GDExtension built successfully."
 
