@@ -181,9 +181,10 @@ func _process(_delta: float) -> void:
 
 
 func _get_menu_camera_shots() -> Array[Dictionary]:
-	# The hall is 12.41 m wide and 36.8 m long in the approved Blender layout.
-	# main.tscn mirrors the imported hall on X/Z, so these are Godot world
-	# coordinates: X stays well inside the side walls and Z stays inside both ends.
+	# main.tscn mirrors the imported hall on X/Z. The current room envelope is
+	# about X=-6.97..5.45 and Z=-19.2..12.6; the approved Blender update extends
+	# the lounge end farther to -24.2. Keep the whole camera path inside the
+	# conservative, shorter envelope so it is safe before and after that GLB update.
 	# Every shot changes both camera position and look target to reveal a new area.
 	return [
 		{
@@ -220,16 +221,16 @@ func _get_menu_camera_shots() -> Array[Dictionary]:
 		},
 		{
 			# Ball-return area, with the lounge visible deeper in the room.
-			"position": Vector3(2.8, 2.3, -13.7),
-			"target": Vector3(2.2, 1.05, -16.3),
+			"position": Vector3(2.8, 2.3, -10.5),
+			"target": Vector3(2.2, 1.05, -13.4),
 			"fov": 55.0,
 			"move": 6.8,
 			"hold": 1.5,
 		},
 		{
 			# Lounge fly-by from inside the room, not from behind the front wall.
-			"position": Vector3(-1.8, 2.8, -18.5),
-			"target": Vector3(-0.8, 1.2, -21.0),
+			"position": Vector3(0.2, 3.0, -14.0),
+			"target": Vector3(-0.2, 1.2, -17.4),
 			"fov": 61.0,
 			"move": 7.0,
 			"hold": 1.8,
