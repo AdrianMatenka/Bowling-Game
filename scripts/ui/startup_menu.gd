@@ -188,6 +188,7 @@ func _get_menu_camera_shots() -> Array[Dictionary]:
 			"position": Vector3(5.5, 4.2, 10.0),
 			"target": Vector3(-0.2, 1.0, -6.5),
 			"fov": 63.0,
+			"move": 8.0,
 			"hold": 1.8,
 		},
 		{
