@@ -39,8 +39,11 @@ var tenth_second_rolls: Array[int] = []
 var players_completed_frame: int = 0
 var _session_initialized: bool = false
 
+var _scorecard_layer: CanvasLayer
 var _scorecard_panel: PanelContainer
 var _scorecard_content: VBoxContainer
+var _game_over_screen_layer: CanvasLayer
+var _game_over_choice_locked: bool = false
 
 var _bottom_hud_layer: CanvasLayer
 var _speed_panel: PanelContainer
@@ -60,6 +63,8 @@ func _ready() -> void:
 	bowling_controller.throw_preparation_started.connect(_on_throw_preparation_started)
 	bowling_controller.throw_requested.connect(_on_throw_requested)
 	bowling_controller.controller_disconnected.connect(_on_controller_disconnected)
+	bowling_controller.game_over_continue_requested.connect(_on_game_over_continue_requested)
+	bowling_controller.game_over_menu_requested.connect(_on_game_over_menu_requested)
 	ball.manual_reset_requested.connect(_on_manual_ball_reset_requested)
 
 	ball.aim_angle_radians = deg_to_rad(prepared_aim_angle_degrees)
@@ -310,7 +315,7 @@ func complete_current_player_frame() -> void:
 	if players_completed_frame >= GameSessionData.players.size():
 		players_completed_frame = 0
 		if frame_number >= 10:
-			finish_game()
+			await finish_game()
 		else:
 			await advance_frame()
 		return
@@ -321,7 +326,7 @@ func complete_current_player_frame() -> void:
 func complete_current_player_game() -> void:
 	players_completed_frame += 1
 	if players_completed_frame >= GameSessionData.players.size():
-		finish_game()
+		await finish_game()
 		return
 
 	await prepare_next_player()
@@ -368,7 +373,12 @@ func advance_frame() -> void:
 
 
 func finish_game() -> void:
+	if game_state == GameState.GAME_OVER:
+		return
+
 	game_state = GameState.GAME_OVER
+	set_physics_process(false)
+	_game_over_choice_locked = false
 	print("")
 	print("================================")
 	print("          GAME OVER")
@@ -381,6 +391,228 @@ func finish_game() -> void:
 
 	print("================================")
 	_update_scorecard()
+	_scorecard_panel.visible = false
+	if _bottom_hud_layer != null:
+		_bottom_hud_layer.visible = false
+
+	# The last roll may itself have shown a STRIKE/SPARE animation.
+	# Replace it with one dedicated winner celebration lasting 1.5 seconds.
+	if _celebration_tween != null and _celebration_tween.is_running():
+		_celebration_tween.kill()
+	if _celebration_layer != null and is_instance_valid(_celebration_layer):
+		_celebration_layer.queue_free()
+	_celebration_layer = null
+	_celebration_tween = null
+
+	AudioManager.play_strike()
+	await _show_game_over_winner(_get_game_winner_announcement())
+	if not is_inside_tree():
+		return
+
+	_show_final_scoreboard()
+	bowling_controller.set_game_over_controls_active(true)
+
+
+func _get_game_winner_announcement() -> String:
+	var highest_score := -1
+	var winner_names: Array[String] = []
+
+	for index in range(player_scores.size()):
+		var final_score := player_scores[index].calculate_score()
+		if final_score > highest_score:
+			highest_score = final_score
+			winner_names.clear()
+			winner_names.append(GameSessionData.players[index].display_name)
+		elif final_score == highest_score:
+			winner_names.append(GameSessionData.players[index].display_name)
+
+	if winner_names.is_empty():
+		return "KONIEC GRY"
+	if winner_names.size() == 1:
+		return "%s WYGRAŁ!" % winner_names[0]
+
+	var tied_names := ""
+	for winner_index in range(winner_names.size()):
+		if winner_index > 0:
+			tied_names += "  •  "
+		tied_names += winner_names[winner_index]
+	return "REMIS!  " + tied_names
+
+
+func _show_game_over_winner(winner_text: String) -> void:
+	var winner_layer := CanvasLayer.new()
+	winner_layer.name = "GameOverWinnerCelebration"
+	winner_layer.layer = 50
+	add_child(winner_layer)
+
+	var burst_root := Node2D.new()
+	burst_root.name = "WinnerBurst"
+	winner_layer.add_child(burst_root)
+
+	var viewport_size := get_viewport().get_visible_rect().size
+	var center := viewport_size * 0.5
+	for ray_index in range(24):
+		var angle := TAU * float(ray_index) / 24.0
+		var direction := Vector2(cos(angle), sin(angle))
+		var inner_radius := 155.0 if ray_index % 2 == 0 else 178.0
+		var outer_radius := 250.0 if ray_index % 2 == 0 else 220.0
+
+		var ray := Line2D.new()
+		ray.width = 3.2 if ray_index % 2 == 0 else 2.0
+		ray.default_color = Color("#ffad43") if ray_index % 2 == 0 else Color("#b52d1e")
+		ray.antialiased = true
+		ray.add_point(center + direction * inner_radius)
+		ray.add_point(center + direction * outer_radius)
+		burst_root.add_child(ray)
+
+	var result_label := Label.new()
+	result_label.name = "WinnerText"
+	result_label.text = winner_text
+	result_label.anchor_left = 0.5
+	result_label.anchor_right = 0.5
+	result_label.anchor_top = 0.5
+	result_label.anchor_bottom = 0.5
+	result_label.offset_left = -520.0
+	result_label.offset_right = 520.0
+	result_label.offset_top = -70.0
+	result_label.offset_bottom = 70.0
+	result_label.pivot_offset = Vector2(520.0, 70.0)
+	result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	result_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	result_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	result_label.add_theme_font_size_override("font_size", 68 if winner_text.length() < 30 else 48)
+	result_label.add_theme_color_override("font_color", Color("#fff1cc"))
+	result_label.add_theme_color_override("font_outline_color", Color("#9f261c"))
+	result_label.add_theme_constant_override("outline_size", 8)
+	result_label.add_theme_color_override("font_shadow_color", Color("#ff5a24"))
+	result_label.add_theme_constant_override("shadow_offset_x", 0)
+	result_label.add_theme_constant_override("shadow_offset_y", 0)
+	result_label.add_theme_constant_override("shadow_outline_size", 14)
+	result_label.modulate.a = 0.0
+	result_label.scale = Vector2(0.58, 0.58)
+	winner_layer.add_child(result_label)
+
+	var winner_tween := create_tween()
+	winner_tween.set_parallel(true)
+	winner_tween.tween_property(result_label, "modulate:a", 1.0, 0.14)
+	winner_tween.tween_property(result_label, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	winner_tween.tween_property(burst_root, "modulate:a", 1.0, 0.14)
+	winner_tween.chain().tween_interval(1.03)
+	winner_tween.chain().tween_property(result_label, "modulate:a", 0.0, 0.25)
+	winner_tween.parallel().tween_property(burst_root, "modulate:a", 0.0, 0.25)
+	await winner_tween.finished
+
+	if is_instance_valid(winner_layer):
+		winner_layer.queue_free()
+
+
+func _show_final_scoreboard() -> void:
+	_game_over_screen_layer = CanvasLayer.new()
+	_game_over_screen_layer.name = "GameOverScoreboard"
+	_game_over_screen_layer.layer = 35
+	add_child(_game_over_screen_layer)
+
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	_game_over_screen_layer.add_child(root)
+
+	var shade := ColorRect.new()
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0.012, 0.008, 0.006, 0.76)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(shade)
+
+	# Move the existing scorecard rather than making a second scoring implementation.
+	var old_parent := _scorecard_panel.get_parent()
+	if old_parent != null:
+		old_parent.remove_child(_scorecard_panel)
+	root.add_child(_scorecard_panel)
+	_scorecard_panel.visible = true
+	_scorecard_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scorecard_panel.anchor_left = 0.5
+	_scorecard_panel.anchor_right = 0.5
+	_scorecard_panel.anchor_top = 0.5
+	_scorecard_panel.anchor_bottom = 0.5
+
+	var table_width := SCORECARD_WIDTH + 14.0
+	var table_height := SCORECARD_HEADER_HEIGHT + float(GameSessionData.players.size()) * SCORECARD_ROW_HEIGHT + float(GameSessionData.players.size()) * 2.0 + 12.0
+	var viewport_size := get_viewport().get_visible_rect().size
+	var scale_factor := minf(
+		1.45,
+		minf((viewport_size.x - 80.0) / table_width, (viewport_size.y - 260.0) / table_height)
+	)
+	scale_factor = clampf(scale_factor, 0.9, 1.45)
+
+	_scorecard_panel.custom_minimum_size = Vector2(table_width, table_height)
+	_scorecard_panel.offset_left = -table_width * 0.5
+	_scorecard_panel.offset_right = table_width * 0.5
+	_scorecard_panel.offset_top = -table_height * 0.5 + 12.0
+	_scorecard_panel.offset_bottom = table_height * 0.5 + 12.0
+	_scorecard_panel.pivot_offset = Vector2(table_width * 0.5, table_height * 0.5)
+	_scorecard_panel.scale = Vector2.ONE * scale_factor
+
+	var heading := Label.new()
+	heading.text = "WYNIKI KOŃCOWE"
+	heading.anchor_left = 0.5
+	heading.anchor_right = 0.5
+	heading.anchor_top = 0.13
+	heading.anchor_bottom = 0.13
+	heading.offset_left = -330.0
+	heading.offset_right = 330.0
+	heading.offset_top = -28.0
+	heading.offset_bottom = 28.0
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 34)
+	heading.add_theme_color_override("font_color", Color("#f2e4c9"))
+	heading.add_theme_color_override("font_outline_color", Color("#4b2020"))
+	heading.add_theme_constant_override("outline_size", 2)
+	root.add_child(heading)
+
+	var instructions := Label.new()
+	instructions.text = "A  •  ZAGRAJ PONOWNIE          B  •  MENU GŁÓWNE"
+	instructions.anchor_left = 0.0
+	instructions.anchor_right = 1.0
+	instructions.anchor_top = 0.84
+	instructions.anchor_bottom = 0.91
+	instructions.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	instructions.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	instructions.add_theme_font_size_override("font_size", 22)
+	instructions.add_theme_color_override("font_color", Color("#f2e4c9"))
+	instructions.add_theme_color_override("font_shadow_color", Color("#2a1110"))
+	instructions.add_theme_constant_override("shadow_offset_x", 1)
+	instructions.add_theme_constant_override("shadow_offset_y", 2)
+	root.add_child(instructions)
+
+
+func _on_game_over_continue_requested() -> void:
+	if game_state != GameState.GAME_OVER or _game_over_choice_locked:
+		return
+
+	_game_over_choice_locked = true
+	bowling_controller.set_game_over_controls_active(false)
+	AudioManager.stop_music()
+	GameSessionData.set_current_player(0)
+	for player in GameSessionData.players:
+		player.controller_connected = false
+	get_tree().paused = false
+	print("Restarting bowling session with the same players.")
+	get_tree().reload_current_scene()
+
+
+func _on_game_over_menu_requested() -> void:
+	if game_state != GameState.GAME_OVER or _game_over_choice_locked:
+		return
+
+	_game_over_choice_locked = true
+	bowling_controller.set_game_over_controls_active(false)
+	bowling_controller.disconnect_from_phone()
+	AudioManager.stop_music()
+	get_tree().paused = false
+	GameSessionData.reset()
+	print("Returning to the main menu after the bowling game.")
+	get_tree().reload_current_scene()
 
 
 func reset_aim_direction() -> void:
@@ -676,10 +908,10 @@ const SCORECARD_ROW_HEIGHT := 36.0
 
 
 func _create_scorecard_hud() -> void:
-	var layer := CanvasLayer.new()
-	layer.name = "ScorecardHUD"
-	layer.layer = 20
-	add_child(layer)
+	_scorecard_layer = CanvasLayer.new()
+	_scorecard_layer.name = "ScorecardHUD"
+	_scorecard_layer.layer = 20
+	add_child(_scorecard_layer)
 
 	_scorecard_panel = PanelContainer.new()
 	_scorecard_panel.name = "ScorecardPanel"
@@ -701,7 +933,7 @@ func _create_scorecard_hud() -> void:
 	panel_style.content_margin_top = 6
 	panel_style.content_margin_bottom = 6
 	_scorecard_panel.add_theme_stylebox_override("panel", panel_style)
-	layer.add_child(_scorecard_panel)
+	_scorecard_layer.add_child(_scorecard_panel)
 
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 0)
@@ -750,7 +982,7 @@ func _rebuild_scorecard() -> void:
 	for player_index in range(GameSessionData.players.size()):
 		var player: PlayerData = GameSessionData.players[player_index]
 		var score: BowlingScore = player_scores[player_index]
-		var active_player := player_index == GameSessionData.current_player_index
+		var active_player := game_state != GameState.GAME_OVER and player_index == GameSessionData.current_player_index
 
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 0)

@@ -1,51 +1,120 @@
-name: Regenerate Blender Bowling Hall
+name: Regenerate Blender Bowling Assets
 
 on:
   push:
     branches:
       - development
     paths:
+      - blender/generate_bowling_pin.py
+      - blender/generate_bowling_ball.py
       - blender/generate_bowling_hall.py
+      - blender/prepare_hall_review.py
       - .github/workflows/build-bowling-hall.yml
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: bowling-hall-development
+  group: bowling-assets-development
   cancel-in-progress: false
 
 jobs:
   regenerate:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 360
     steps:
       - name: Check out development
         uses: actions/checkout@v4
         with:
-          ref: development
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+
+      - name: Detect changed Blender generator
+        id: changed
+        shell: bash
+        run: |
+          FILES="$(git show --format= --name-only HEAD)"
+          echo "$FILES"
+          if grep -Fxq "blender/generate_bowling_pin.py" <<< "$FILES"; then
+            echo "pin=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "pin=false" >> "$GITHUB_OUTPUT"
+          fi
+          if grep -Fxq "blender/generate_bowling_ball.py" <<< "$FILES"; then
+            echo "ball=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ball=false" >> "$GITHUB_OUTPUT"
+          fi
+          if grep -Fxq "blender/generate_bowling_hall.py" <<< "$FILES" || grep -Fxq "blender/prepare_hall_review.py" <<< "$FILES" || grep -Fxq ".github/workflows/build-bowling-hall.yml" <<< "$FILES"; then
+            echo "hall=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "hall=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "hall=true" >> "$GITHUB_OUTPUT"
+            echo "any=true" >> "$GITHUB_OUTPUT"
+          elif grep -Eq "^blender/generate_bowling_(pin|ball|hall)\\.py$|^blender/prepare_hall_review\\.py$|^\\.github/workflows/build-bowling-hall\\.yml$" <<< "$FILES"; then
+            echo "any=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "any=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Install Blender
+        if: steps.changed.outputs.any == 'true'
         uses: bradyajohnston/setup-blender@v5
         with:
           version: "5.3"
 
-      - name: Generate the editable Blender scene and Godot export
+      - name: Bake the hall PBR materials and export the Godot environment
+        if: steps.changed.outputs.hall == 'true'
+        env:
+          BLENDER_HALL_APPLY_REVIEW: "1"
         run: blender --background --python blender/generate_bowling_hall.py
 
-      - name: Attach generated Blender files to this run
+      - name: Bake the pin materials and export the Godot model
+        if: steps.changed.outputs.pin == 'true'
+        run: blender --background --python blender/generate_bowling_pin.py
+
+      - name: Generate the five editable bowling ball variants and baked GLB exports
+        if: steps.changed.outputs.ball == 'true'
+        run: blender --background --python blender/generate_bowling_ball.py
+
+      - name: Attach the baked hall Blender source and Godot export
+        if: steps.changed.outputs.hall == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: bowling-hall-blender-assets
+          name: bowling-hall-baked-pbr
           path: |
             assets/models/bowling_hall.blend
             assets/models/bowling_hall.glb
           if-no-files-found: error
           retention-days: 7
 
+      - name: Attach generated Blender files to this run
+        if: steps.changed.outputs.pin == 'true' || steps.changed.outputs.ball == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: bowling-blender-assets
+          path: |
+            assets/models/bowling_pin.blend
+            assets/models/bowling_pin.glb
+            assets/models/bowling_ball.blend
+            assets/models/bowling_ball.glb
+            assets/models/bowling_ball_crimson.glb
+            assets/models/bowling_ball_nebula.glb
+            assets/models/bowling_ball_copper.glb
+            assets/models/bowling_ball_emerald.glb
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload regenerated Blender files without replacing other commits
+        if: steps.changed.outputs.any == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          PIN_CHANGED: ${{ steps.changed.outputs.pin }}
+          BALL_CHANGED: ${{ steps.changed.outputs.ball }}
+          HALL_CHANGED: ${{ steps.changed.outputs.hall }}
         run: |
           python3 - <<'PY'
           import base64
@@ -64,28 +133,50 @@ jobs:
               "Content-Type": "application/json",
           }
 
-          for path in (
-              "assets/models/bowling_hall.blend",
-              "assets/models/bowling_hall.glb",
-          ):
+          paths = []
+          if os.environ.get("PIN_CHANGED", "false").lower() == "true":
+              paths.extend((
+                  "assets/models/bowling_pin.blend",
+                  "assets/models/bowling_pin.glb",
+              ))
+          if os.environ.get("BALL_CHANGED", "false").lower() == "true":
+              paths.extend((
+                  "assets/models/bowling_ball.blend",
+                  "assets/models/bowling_ball.glb",
+                  "assets/models/bowling_ball_crimson.glb",
+                  "assets/models/bowling_ball_nebula.glb",
+                  "assets/models/bowling_ball_copper.glb",
+                  "assets/models/bowling_ball_emerald.glb",
+              ))
+          if os.environ.get("HALL_CHANGED", "false").lower() == "true":
+              paths.append("assets/models/bowling_hall.glb")
+          if not paths:
+              print("No Blender asset source changed; skipping upload.")
+              raise SystemExit(0)
+
+          for path in paths:
               with open(path, "rb") as source:
                   encoded = base64.b64encode(source.read()).decode("ascii")
 
               endpoint = api_root + path
+              payload = {
+                  "message": "Regenerate Blender bowling assets",
+                  "content": encoded,
+                  "branch": "development",
+              }
               get_request = urllib.request.Request(
                   endpoint + "?ref=development",
                   headers=headers,
                   method="GET",
               )
-              with urllib.request.urlopen(get_request, timeout=60) as response:
-                  current = json.loads(response.read().decode("utf-8"))
-
-              payload = {
-                  "message": "Regenerate bowling hall Blender assets",
-                  "content": encoded,
-                  "sha": current["sha"],
-                  "branch": "development",
-              }
+              try:
+                  with urllib.request.urlopen(get_request, timeout=60) as response:
+                      current = json.loads(response.read().decode("utf-8"))
+                      payload["sha"] = current["sha"]
+              except urllib.error.HTTPError as error:
+                  if error.code != 404:
+                      raise
+                  print(f"Creating new asset: {path}")
               body = json.dumps(payload).encode("utf-8")
               put_request = urllib.request.Request(
                   endpoint,

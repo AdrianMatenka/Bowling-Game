@@ -4,6 +4,7 @@ extends Node3D
 signal standing_pins_changed(count: int)
 
 const PIN_SCENE = preload("res://scenes/bowling/bowling_pin.tscn")
+const EQUILATERAL_ROW_DEPTH_FACTOR: float = 0.8660254037844386
 
 @export var pin_spacing: float = 0.3048
 @export_range(0.0, 1.0) var standing_threshold: float = 0.6
@@ -49,7 +50,9 @@ func create_formation():
             var pin = PIN_SCENE.instantiate()
 
             var x_position = (column - row / 2.0) * pin_spacing
-            var z_position = -row * pin_spacing
+            # Keep all nearest-neighbor distances equal to 12 inches:
+            # the rows are separated by pin_spacing * sin(60 degrees).
+            var z_position = -row * pin_spacing * EQUILATERAL_ROW_DEPTH_FACTOR
 
             pin.position = Vector3(x_position, 0.21, z_position)
             pin.set_meta("formation_row", row)

@@ -8,3 +8,4 @@ reloadable = true
 [libraries]
 
 windows.debug.x86_64 = "res://gdextension/bin/bowling.dll"
+windows.release.x86_64 = "res://gdextension/bin/bowling.dll"

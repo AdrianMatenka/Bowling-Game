@@ -24,16 +24,53 @@ OUT = ROOT / "assets" / "models"
 BLEND_PATH = OUT / "bowling_hall.blend"
 GLB_PATH = OUT / "bowling_hall.glb"
 
-LANE_COUNT = 7
+LANE_COUNT = 8
 LANE_PITCH = 1.52
 LANE_WIDTH = 1.05
 GUTTER_WIDTH = 0.235
 LANE_LENGTH = 18.0
 APPROACH_LENGTH = 4.5
-ROOM_WIDTH = 12.6
-ROOM_LENGTH = 29.0
-ROOM_HEIGHT = 5.2
 CENTER_LANE = 3
+
+# Side walls meet the outer gutter lips directly, with zero horizontal clearance.
+ROOM_CENTER_X = LANE_PITCH / 2
+LANE_CENTER_MIN_X = -CENTER_LANE * LANE_PITCH
+LANE_CENTER_MAX_X = (LANE_COUNT - 1 - CENTER_LANE) * LANE_PITCH
+LANE_GUTTER_HALF_SPAN = (
+    (LANE_CENTER_MAX_X - LANE_CENTER_MIN_X) * 0.5
+    + LANE_WIDTH * 0.5
+    + GUTTER_WIDTH
+)
+ROOM_SIDE_CLEARANCE = 0.0  # outer gutter lips touch the inner wall faces
+ROOM_WALL_THICKNESS = 0.25
+ROOM_WIDTH = 2 * (
+    LANE_GUTTER_HALF_SPAN
+    + ROOM_SIDE_CLEARANCE
+    + ROOM_WALL_THICKNESS * 0.5
+)
+ROOM_LEFT_X = ROOM_CENTER_X - ROOM_WIDTH / 2
+ROOM_RIGHT_X = ROOM_CENTER_X + ROOM_WIDTH / 2
+
+# Keep the front lounge in place, but bring the rear shell up to the pinsetter bays.
+ROOM_FRONT_EXTENSION = 4.5
+ROOM_FRONT_Y = 14.5 + ROOM_FRONT_EXTENSION
+ROOM_BACK_Y = -12.80
+ROOM_LENGTH = ROOM_FRONT_Y - ROOM_BACK_Y
+ROOM_CENTER_Y = (ROOM_FRONT_Y + ROOM_BACK_Y) * 0.5
+ROOM_HEIGHT = 5.2
+
+# The facade is behind the complete four-row pin formation, at the end of the lane.
+# Openings are visibly taller than the pins, leaving 20 cm of clear space above them.
+BACK_WALL_FACE_Y = -7.70
+PIN_RUNOUT_END_Y = -10.20
+PINSETTER_REAR_Y = -12.48
+PIN_HEIGHT_M = 15.0 * 0.0254
+LANE_DECK_BOTTOM_Z = 0.10
+LANE_DECK_TOP_Z = 0.21
+PINSETTER_OPENING_BOTTOM_Z = LANE_DECK_BOTTOM_Z
+PINSETTER_OPENING_TOP_Z = LANE_DECK_TOP_Z + PIN_HEIGHT_M + 0.20
+PINSETTER_HEADER_HEIGHT = 0.08
+PINSETTER_BAY_TOP_Z = PINSETTER_OPENING_TOP_Z + PINSETTER_HEADER_HEIGHT
 
 def material(name, color, roughness=0.5, metallic=0.0, emission=None, emission_strength=0.0):
     m = bpy.data.materials.new(name)
@@ -210,6 +247,47 @@ def restore_procedural_links(detached):
     for node_tree, source_socket, target_socket in detached:
         node_tree.links.new(source_socket, target_socket)
 
+
+
+def ensure_mesh_material_assignments(mesh_objects):
+    """Fill any unassigned mesh material slots before saving or baking the hall."""
+    fallback_by_keyword = (
+        (("lane", "approach", "runout", "ramp"), "Lane | premium honey maple"),
+        (("gutter", "separator", "steel", "metal", "rack"), "Structure | brushed satin steel"),
+        (("wall", "panel", "poster", "sign"), "Walls | warm fine plaster"),
+    )
+    fallback_default = "Structure | textured charcoal powder coat"
+    repaired = []
+    for obj in mesh_objects:
+        if not obj.data.materials:
+            material_name = fallback_default
+            lower_name = obj.name.lower()
+            for keywords, candidate in fallback_by_keyword:
+                if any(keyword in lower_name for keyword in keywords):
+                    material_name = candidate
+                    break
+            fallback = bpy.data.materials.get(material_name)
+            if fallback is None:
+                raise RuntimeError("Missing fallback material: " + material_name)
+            obj.data.materials.append(fallback)
+            repaired.append(obj.name)
+        else:
+            for index, slot_material in enumerate(obj.data.materials):
+                if slot_material is None:
+                    obj.data.materials[index] = bpy.data.materials.get(fallback_default)
+                    repaired.append(obj.name)
+        valid_slots = len(obj.data.materials)
+        if valid_slots == 0:
+            raise RuntimeError("Mesh has no material after repair: " + obj.name)
+        for polygon in obj.data.polygons:
+            if polygon.material_index >= valid_slots:
+                polygon.material_index = 0
+                repaired.append(obj.name)
+    if repaired:
+        print("Repaired missing mesh material assignments:", sorted(set(repaired)))
+    else:
+        print("Material audit passed: every hall mesh has valid material assignments.")
+    return sorted(set(repaired))
 
 
 def collect_mesh_materials(mesh_objects):
@@ -559,128 +637,803 @@ def make_gutter(name, x_center, y_start, y_end, mat):
     bevel.segments = 3
     return obj
 
-def make_pin(name, loc, white, red):
-    profile = [
-        (0.000, 0.000), (0.040, 0.006), (0.055, 0.025), (0.055, 0.060),
-        (0.050, 0.105), (0.041, 0.150), (0.032, 0.205), (0.027, 0.245),
-        (0.029, 0.275), (0.036, 0.310), (0.039, 0.340), (0.034, 0.365),
-        (0.020, 0.379), (0.000, 0.382)
+
+# The six decorative lanes use the same USBC profile as the live Godot pin.
+# They are shared instances and keep their own simple glTF materials rather than
+# competing with the hall walls/floor for pixels in the hall-wide PBR atlas.
+STATIC_PIN_MESH = None
+STATIC_PIN_RADIAL_SEGMENTS = 64
+STATIC_PIN_VERTICAL_STEP_M = 0.0025
+STATIC_PIN_TOP_RADIUS_M = 0.0025
+# Keep inactive-lane decorative pins aligned with the live USBC pin mesh.
+STATIC_PIN_PROFILE_IN = (
+    (0.0, 2.031),
+    (0.75, 2.828),
+    (2.25, 3.906),
+    (3.375, 4.510),
+    (4.5, 4.766),
+    (5.875, 4.563),
+    (7.25, 3.703),
+    (8.625, 2.472),
+    (9.375, 1.965),
+    (10.0, 1.797),
+    (10.875, 1.870),
+    (11.75, 2.094),
+    (12.625, 2.406),
+    (13.5, 2.547),
+)
+STATIC_PIN_RED_BANDS_M = (
+    (0.2925, 0.3045),
+    (0.3145, 0.3250),
+)
+
+
+def pin_profile_slopes(profile):
+    intervals = [profile[i + 1][0] - profile[i][0] for i in range(len(profile) - 1)]
+    secants = [
+        (profile[i + 1][1] - profile[i][1]) / intervals[i]
+        for i in range(len(intervals))
     ]
-    seg = 32
-    verts, faces = [], []
-    for radius, z in profile:
-        for i in range(seg):
-            a = 2 * math.pi * i / seg
-            verts.append((radius * math.cos(a), radius * math.sin(a), z))
-    for j in range(len(profile) - 1):
-        for i in range(seg):
-            a = j * seg + i
-            b = j * seg + (i + 1) % seg
-            faces.append((a, b, b + seg, a + seg))
-    mesh = bpy.data.meshes.new(name + "_Mesh")
-    mesh.from_pydata(verts, [], faces)
+    if len(profile) == 2:
+        return [secants[0], secants[0]]
+
+    slopes = [secants[0]] + [0.0] * (len(profile) - 2) + [secants[-1]]
+    for index in range(1, len(profile) - 1):
+        previous = secants[index - 1]
+        following = secants[index]
+        if previous == 0.0 or following == 0.0 or previous * following < 0.0:
+            slopes[index] = 0.0
+            continue
+        h0 = intervals[index - 1]
+        h1 = intervals[index]
+        w0 = 2.0 * h1 + h0
+        w1 = h1 + 2.0 * h0
+        slopes[index] = (w0 + w1) / (w0 / previous + w1 / following)
+    return slopes
+
+
+def evaluate_pin_radius(profile, slopes, height):
+    if height <= profile[0][0]:
+        return profile[0][1]
+    if height >= profile[-1][0]:
+        return profile[-1][1]
+
+    low = 0
+    high = len(profile) - 1
+    while high - low > 1:
+        middle = (low + high) // 2
+        if profile[middle][0] <= height:
+            low = middle
+        else:
+            high = middle
+
+    x0, y0 = profile[low]
+    x1, y1 = profile[high]
+    dx = x1 - x0
+    t = (height - x0) / dx
+    t2 = t * t
+    t3 = t2 * t
+    value = (
+        (2.0 * t3 - 3.0 * t2 + 1.0) * y0
+        + (t3 - 2.0 * t2 + t) * dx * slopes[low]
+        + (-2.0 * t3 + 3.0 * t2) * y1
+        + (t3 - t2) * dx * slopes[high]
+    )
+    return max(0.0, value)
+
+
+def build_static_pin_mesh(white, red):
+    """Build a smooth, high-resolution lathe mesh shared by all static pin instances."""
+    profile = [
+        (height_in * 0.0254, diameter_in * 0.5 * 0.0254)
+        for height_in, diameter_in in STATIC_PIN_PROFILE_IN
+    ]
+    slopes = pin_profile_slopes(profile)
+    # Give the crown a horizontal tangent where it joins the neck.
+    slopes[-1] = 0.0
+
+    pin_height = 15.0 * 0.0254
+    cap_start = 13.5 * 0.0254
+    cap_start_radius = profile[-1][1]
+    cap_height = pin_height - cap_start
+
+    def radius_at(height):
+        if height <= cap_start:
+            return evaluate_pin_radius(profile, slopes, height)
+        t = min(max((height - cap_start) / cap_height, 0.0), 1.0)
+        # Smooth elliptical crown with a tiny flat rounded top, not a sharp needle.
+        return math.sqrt(
+            cap_start_radius * cap_start_radius * (1.0 - t * t)
+            + STATIC_PIN_TOP_RADIUS_M * STATIC_PIN_TOP_RADIUS_M * (t * t)
+        )
+
+    heights = [
+        index * STATIC_PIN_VERTICAL_STEP_M
+        for index in range(int(pin_height / STATIC_PIN_VERTICAL_STEP_M) + 1)
+        if index * STATIC_PIN_VERTICAL_STEP_M < pin_height
+    ]
+    heights.extend((
+        cap_start,
+        pin_height,
+        *(height for band in STATIC_PIN_RED_BANDS_M for height in band),
+    ))
+    heights = sorted(set(round(height, 7) for height in heights))
+
+    segments = STATIC_PIN_RADIAL_SEGMENTS
+    vertices = [(0.0, 0.0, 0.0)]
+    faces = []
+    face_materials = []
+    face_smooth = []
+    ring_starts = []
+
+    for height in heights:
+        radius = radius_at(height)
+        ring_starts.append(len(vertices))
+        for segment in range(segments):
+            angle = 2.0 * math.pi * segment / segments
+            vertices.append((
+                radius * math.cos(angle),
+                radius * math.sin(angle),
+                height,
+            ))
+
+    # Flat base disk facing downwards.
+    first_ring = ring_starts[0]
+    for segment in range(segments):
+        current = first_ring + segment
+        following = first_ring + ((segment + 1) % segments)
+        faces.append((0, following, current))
+        face_materials.append(0)
+        face_smooth.append(False)
+
+    for ring_index in range(len(ring_starts) - 1):
+        lower_start = ring_starts[ring_index]
+        upper_start = ring_starts[ring_index + 1]
+        lower_height = heights[ring_index]
+        upper_height = heights[ring_index + 1]
+        middle_height = (lower_height + upper_height) * 0.5
+        material_index = int(any(
+            start <= middle_height <= end
+            for start, end in STATIC_PIN_RED_BANDS_M
+        ))
+
+        for segment in range(segments):
+            current = lower_start + segment
+            following = lower_start + ((segment + 1) % segments)
+            next_following = upper_start + ((segment + 1) % segments)
+            next_current = upper_start + segment
+            faces.append((current, following, next_following, next_current))
+            face_materials.append(material_index)
+            face_smooth.append(True)
+
+    # Tiny flat disk at the top keeps the crown rounded instead of pointed.
+    top_center = len(vertices)
+    vertices.append((0.0, 0.0, pin_height))
+    top_ring = ring_starts[-1]
+    for segment in range(segments):
+        current = top_ring + segment
+        following = top_ring + ((segment + 1) % segments)
+        faces.append((current, following, top_center))
+        face_materials.append(0)
+        face_smooth.append(False)
+
+    mesh = bpy.data.meshes.new("StaticBowlingPin_USBC_Mesh")
+    mesh.from_pydata(vertices, [], faces)
     mesh.materials.append(white)
     mesh.materials.append(red)
-    mesh.update()
-    obj = bpy.data.objects.new(name, mesh)
+    mesh.update(calc_edges=True)
+
+    for polygon, material_index, use_smooth in zip(
+        mesh.polygons, face_materials, face_smooth
+    ):
+        polygon.material_index = material_index
+        polygon.use_smooth = use_smooth
+
+    print(
+        "Created shared static pin mesh: {:,} vertices, {:,} polygons, "
+        "{:d} radial segments.".format(
+            len(mesh.vertices), len(mesh.polygons), segments
+        )
+    )
+    return mesh
+
+
+def make_pin(name, loc, white, red):
+    global STATIC_PIN_MESH
+    if STATIC_PIN_MESH is None:
+        STATIC_PIN_MESH = build_static_pin_mesh(white, red)
+
+    obj = bpy.data.objects.new(name, STATIC_PIN_MESH)
     bpy.context.collection.objects.link(obj)
     obj.location = loc
-    for p in mesh.polygons:
-        p.use_smooth = True
-        z = sum(mesh.vertices[i].co.z for i in p.vertices) / len(p.vertices)
-        p.material_index = int(0.292 <= z <= 0.304 or 0.313 <= z <= 0.325)
     return obj
 
+
 def make_ball_rack(x, y, metal, dark, ball_mats):
-    """Build a grounded, three-ball return stand with actual support under each ball."""
-    base_z = 0.07
-    rail_z = 0.315
-    rail_x = 0.078
+    """Build a modern minimalist bowling-ball return with a compact head and open feed track."""
     ball_radius = 0.112
 
-    # The broad foot now sits flush on the room floor instead of hovering above it.
-    cube("BallRack_Base", (x, y, base_z), (0.78, 1.56, 0.16), dark, 0.055)
-    for xx in (x - 0.245, x + 0.245):
-        for yy in (y - 0.58, y + 0.58):
-            cylinder_between("BallRack_Leg", (xx, yy, base_z + 0.08), (xx, yy, rail_z), 0.032, metal)
-
-    # Two padded longitudinal rails sit directly beneath the bowling balls.
-    for xx in (x - rail_x, x + rail_x):
-        cylinder_between(
-            "BallRack_Padded_Support",
-            (xx, y - 0.69, rail_z),
-            (xx, y + 0.69, rail_z),
-            0.043,
-            metal,
+    led = bpy.data.materials.get("Ball Return | restrained cyan status")
+    if led is None:
+        led = material(
+            "Ball Return | restrained cyan status",
+            (0.012, 0.25, 0.36),
+            0.28,
+            0.35,
+            (0.015, 0.36, 0.55),
+            0.9,
         )
-    for yy in (y - 0.70, y + 0.70):
-        cylinder_between("BallRack_End_Stop", (x - 0.20, yy, rail_z), (x + 0.20, yy, rail_z), 0.025, metal)
+    black_glass = bpy.data.materials.get("Ball Return | black glass")
+    if black_glass is None:
+        black_glass = material("Ball Return | black glass", (0.004, 0.007, 0.011), 0.16, 0.28)
+        add_coat(black_glass, 0.55, 0.12)
+    track_insert = bpy.data.materials.get("Ball Return | graphite track insert")
+    if track_insert is None:
+        track_insert = material("Ball Return | graphite track insert", (0.035, 0.043, 0.052), 0.34, 0.42)
 
-    # Balls now rest on the two rails instead of floating above the stand.
-    hole_mat = material("Ball | finger-hole recess", (0.009, 0.012, 0.019), 0.94)
-    for i, mat in enumerate(ball_mats[:3]):
-        yy = y - 0.43 + i * 0.43
-        ball_z = rail_z + math.sqrt((ball_radius + 0.043) ** 2 - rail_x ** 2)
-        sphere("BowlingBall_On_Rack_%d" % (i + 1), (x, yy, ball_z), ball_radius, mat)
-        # Three small dark finger-hole details on the side facing the approach.
+    # Machine head: a compact, softly rounded charcoal housing at the lane end.
+    # The approach surface is at Z=0.21 m, so the shell sits flush on the floor.
+    body_y = y - 0.66
+    cube("BallRack_Machine_Base", (x, body_y, 0.265), (0.98, 1.02, 0.11), dark, 0.055)
+    cube("BallRack_Machine_Base_Trim", (x, body_y, 0.326), (0.91, 0.95, 0.025), metal, 0.018)
+    cube("BallRack_Machine_Housing", (x, body_y, 0.735), (0.86, 0.91, 0.80), dark, 0.115)
+
+    # Smooth silver side cheeks and a narrow casing seam give the shell a manufactured look.
+    for side in (-1, 1):
+        cube(
+            "BallRack_Machine_Side_Cheek",
+            (x + side * 0.438, body_y - 0.015, 0.735),
+            (0.035, 0.72, 0.66),
+            metal,
+            0.018,
+        )
+        cube(
+            "BallRack_Machine_Side_Seam",
+            (x + side * 0.459, body_y - 0.015, 0.49),
+            (0.012, 0.72, 0.018),
+            dark,
+            0.005,
+        )
+
+    # Low-profile top panel: no bulky controls, just a subtle service lid and status light.
+    cube("BallRack_Machine_Top_Inset", (x, body_y - 0.015, 1.142), (0.54, 0.57, 0.018), metal, 0.025)
+    cube("BallRack_Machine_Top_Glass", (x, body_y - 0.015, 1.154), (0.42, 0.44, 0.012), black_glass, 0.018)
+    cube("BallRack_Machine_Top_Status", (x, body_y + 0.29, 1.165), (0.18, 0.018, 0.009), led, 0.004)
+
+    # Front fascia faces the returning balls. A dark circular inlet is surrounded by
+    # a machined metal lip and a second inset ring to create visible depth.
+    face_y = body_y + 0.466
+    cube("BallRack_Machine_Front_Fascia", (x, face_y, 0.75), (0.70, 0.035, 0.69), black_glass, 0.075)
+
+    bpy.ops.mesh.primitive_cylinder_add(
+        vertices=64,
+        radius=0.205,
+        depth=0.018,
+        location=(x, face_y + 0.024, 0.785),
+        rotation=(math.radians(90), 0.0, 0.0),
+    )
+    inlet = bpy.context.object
+    inlet.name = "BallRack_Return_Inlet_Shadow"
+    inlet.data.materials.append(track_insert)
+
+    bpy.ops.mesh.primitive_torus_add(
+        major_segments=64,
+        minor_segments=16,
+        location=(x, face_y + 0.046, 0.785),
+        rotation=(math.radians(90), 0.0, 0.0),
+        major_radius=0.205,
+        minor_radius=0.027,
+    )
+    inlet_lip = bpy.context.object
+    inlet_lip.name = "BallRack_Return_Inlet_Metal_Lip"
+    inlet_lip.data.materials.append(metal)
+    for polygon in inlet_lip.data.polygons:
+        polygon.use_smooth = True
+
+    bpy.ops.mesh.primitive_torus_add(
+        major_segments=64,
+        minor_segments=12,
+        location=(x, face_y + 0.050, 0.785),
+        rotation=(math.radians(90), 0.0, 0.0),
+        major_radius=0.166,
+        minor_radius=0.009,
+    )
+    inner_lip = bpy.context.object
+    inner_lip.name = "BallRack_Return_Inlet_Inner_Rim"
+    inner_lip.data.materials.append(dark)
+    for polygon in inner_lip.data.polygons:
+        polygon.use_smooth = True
+
+    # A thin cyan line below the inlet is the only illuminated element on the face.
+    cube("BallRack_Machine_Front_Status", (x, face_y + 0.028, 0.365), (0.30, 0.012, 0.014), led, 0.005)
+
+    # Subtle side ventilation slots and a lower protective trim.
+    for side in (-1, 1):
+        for slot_index in range(4):
+            cube(
+                "BallRack_Machine_Vent",
+                (x + side * 0.46, body_y - 0.20 + slot_index * 0.105, 0.89),
+                (0.012, 0.055, 0.012),
+                black_glass,
+                0.004,
+            )
+    cube("BallRack_Machine_Lower_Trim", (x, body_y, 0.385), (0.88, 0.84, 0.022), metal, 0.012)
+
+    # The open return track projects toward the player from the machine front.
+    track_start = face_y + 0.035
+    track_end = y + 1.20
+    track_length = track_end - track_start
+    track_center_y = (track_start + track_end) * 0.5
+    tray_base_z = 0.685
+
+    # A shallow formed U-channel, rather than a flat board or a pair of loose pipes.
+    # The channel has a thin underside and raised, gently sloping side flanges.
+    section = [
+        (-0.385, 0.000),
+        (-0.365, 0.065),
+        (-0.315, 0.125),
+        (-0.270, 0.115),
+        (-0.225, 0.060),
+        (-0.165, 0.026),
+        (0.000, 0.014),
+        (0.165, 0.026),
+        (0.225, 0.060),
+        (0.270, 0.115),
+        (0.315, 0.125),
+        (0.365, 0.065),
+        (0.385, 0.000),
+    ]
+    half_thickness = 0.035
+    vertices = []
+    section_count = len(section)
+    for yy in (track_start, track_end):
+        vertices.extend((x + xx, yy, tray_base_z + zz) for xx, zz in section)
+    for yy in (track_start, track_end):
+        vertices.extend((x + xx, yy, tray_base_z + zz - half_thickness) for xx, zz in section)
+
+    faces = []
+    # Upper and lower channel skins.
+    faces.append(tuple(range(section_count)))
+    faces.append(tuple(range(section_count, 2 * section_count)))
+    faces.append(tuple(range(2 * section_count, 3 * section_count)))
+    faces.append(tuple(range(3 * section_count, 4 * section_count)))
+    # Longitudinal surfaces between the two ends.
+    for index in range(section_count - 1):
+        faces.append((index, index + 1, section_count + index + 1, section_count + index))
+        faces.append((
+            2 * section_count + index,
+            3 * section_count + index,
+            3 * section_count + index + 1,
+            2 * section_count + index + 1,
+        ))
+    # Close both end profiles.
+    for index in range(section_count - 1):
+        faces.append((index, 2 * section_count + index, 2 * section_count + index + 1, index + 1))
+        faces.append((
+            section_count + index,
+            section_count + index + 1,
+            3 * section_count + index + 1,
+            3 * section_count + index,
+        ))
+
+    mesh = bpy.data.meshes.new("BallReturn_U_Channel_Mesh")
+    mesh.from_pydata(vertices, [], faces)
+    mesh.materials.append(track_insert)
+    mesh.update()
+    channel = bpy.data.objects.new("BallRack_Formed_Return_Channel", mesh)
+    bpy.context.collection.objects.link(channel)
+
+    # Fine brushed-steel lips sit on the two raised edges of the channel.
+    for side in (-1, 1):
+        cylinder_between(
+            "BallRack_Track_Edge_Rail",
+            (x + side * 0.345, track_start + 0.045, tray_base_z + 0.112),
+            (x + side * 0.345, track_end - 0.06, tray_base_z + 0.112),
+            0.025,
+            metal,
+            vertices=32,
+        )
+        cylinder_between(
+            "BallRack_Track_Inner_Guide",
+            (x + side * 0.255, track_start + 0.06, tray_base_z + 0.085),
+            (x + side * 0.255, track_end - 0.08, tray_base_z + 0.085),
+            0.012,
+            dark,
+            vertices=24,
+        )
+
+    # The exposed player-side nose is rounded and finished, not a sharp cut-off.
+    cube(
+        "BallRack_Track_End_Cap",
+        (x, track_end - 0.012, tray_base_z + 0.025),
+        (0.70, 0.075, 0.075),
+        metal,
+        0.035,
+    )
+    cube(
+        "BallRack_Track_End_Inset",
+        (x, track_end - 0.050, tray_base_z + 0.065),
+        (0.24, 0.012, 0.012),
+        led,
+        0.004,
+    )
+
+    # One slim, slightly raked pedestal keeps the long track visually light.
+    support_y = track_start + track_length * 0.62
+    cylinder_between(
+        "BallRack_Track_Support_Post",
+        (x - 0.015, support_y + 0.075, 0.265),
+        (x + 0.035, support_y, tray_base_z - 0.035),
+        0.052,
+        metal,
+        vertices=32,
+    )
+    cube("BallRack_Track_Support_Foot", (x - 0.015, support_y + 0.075, 0.235), (0.30, 0.34, 0.045), dark, 0.025)
+    cube("BallRack_Track_Support_Foot_Trim", (x - 0.015, support_y + 0.075, 0.260), (0.25, 0.29, 0.012), metal, 0.012)
+    cylinder_between(
+        "BallRack_Track_Support_Collar",
+        (x + 0.035, support_y, tray_base_z - 0.10),
+        (x + 0.035, support_y, tray_base_z - 0.02),
+        0.066,
+        dark,
+        vertices=32,
+    )
+
+    # Five balls are arranged in a single queue, one behind the next.
+    hole_mat = bpy.data.materials.get("Ball | finger-hole recess")
+    if hole_mat is None:
+        hole_mat = material("Ball | finger-hole recess", (0.009, 0.012, 0.019), 0.94)
+    usable_ball_mats = list(ball_mats[:5]) if ball_mats else []
+    if not usable_ball_mats:
+        raise RuntimeError("Ball return station requires at least one bowling-ball material.")
+
+    ball_z = tray_base_z + 0.150
+    for index in range(5):
+        ball_y = track_start + 0.19 + index * 0.255
+        mat = usable_ball_mats[index % len(usable_ball_mats)]
+        sphere(
+            "BowlingBall_On_Return_%d" % (index + 1),
+            (x, ball_y, ball_z),
+            ball_radius,
+            mat,
+            segments=40,
+            rings=28,
+        )
+        # Finger holes face outward toward the approach side of the return.
         for angle in (0.2, 2.3, 4.4):
             sphere(
                 "Ball_FingerHole",
-                (x + ball_radius * 0.88, yy + 0.025 * math.cos(angle), ball_z + 0.025 * math.sin(angle)),
-                0.011,
+                (
+                    x + ball_radius * 0.88,
+                    ball_y + 0.025 * math.cos(angle),
+                    ball_z + 0.025 * math.sin(angle),
+                ),
+                0.010,
                 hole_mat,
                 12,
                 8,
             )
 
-
-def make_pinsetter_recess(x, lane_number, frame_mat, dark_mat, glow_mat):
-    """A real-looking recessed pinsetter bay instead of a solid blocking wall."""
-    width = 1.34
-    front_y = -10.18
-    rear_y = -11.05
-    height = 2.35
-
-    # Deep dark cavity and recessed rear surface.
-    cube("Pinsetter_Recess_Back_%02d" % lane_number, (x, rear_y, height * 0.5), (width, 0.10, height), dark_mat, 0.025)
-    cube("Pinsetter_Recess_Shadow_%02d" % lane_number, (x, front_y - 0.38, 1.10), (width - 0.20, 0.08, 1.85), dark_mat, 0.018)
-
-    # Side jambs and top lintel define the opening; there is deliberately no full-height front wall.
+    # A narrow, low-contrast cyan light traces only the outer edge near the base.
     for side in (-1, 1):
         cube(
-            "Pinsetter_Recess_Jamb",
-            (x + side * (width * 0.5 - 0.07), front_y, height * 0.5),
-            (0.14, 0.92, height),
-            frame_mat,
-            0.035,
+            "BallRack_Base_Accent",
+            (x + side * 0.475, body_y, 0.315),
+            (0.010, 0.66, 0.012),
+            led,
+            0.004,
         )
-    cube("Pinsetter_Recess_Header", (x, front_y, height - 0.07), (width, 0.92, 0.14), frame_mat, 0.035)
-    cube("Pinsetter_Recess_Sill", (x, front_y, 0.10), (width, 0.92, 0.18), frame_mat, 0.025)
 
-    # A few visible mechanical rollers and a service light add depth inside the niche.
-    for z in (0.52, 0.78):
-        cylinder_between(
-            "Pinsetter_Internal_Roller",
-            (x - 0.48, front_y - 0.18, z),
-            (x + 0.48, front_y - 0.18, z),
+
+def make_lounge_l_prism(name, outer_x, center_y, side, outline, z_bottom, z_top, mat, bevel_width):
+    """Create one clean extruded L-shaped upholstery/base footprint."""
+    inward = -side
+    points = list(outline)
+    if inward < 0:
+        points.reverse()
+
+    count = len(points)
+    vertices = []
+    for z in (z_bottom, z_top):
+        vertices.extend((outer_x + inward * u, center_y + v, z) for u, v in points)
+
+    faces = []
+    faces.append(tuple(range(count - 1, -1, -1)))
+    faces.append(tuple(range(count, 2 * count)))
+    for index in range(count):
+        nxt = (index + 1) % count
+        faces.append((index, nxt, count + nxt, count + index))
+
+    mesh = bpy.data.meshes.new(name + "_Mesh")
+    mesh.from_pydata(vertices, [], faces)
+    mesh.materials.append(mat)
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    bevel = obj.modifiers.new("Soft tailored upholstery edges", "BEVEL")
+    bevel.width = bevel_width
+    bevel.segments = 3
+    bevel.limit_method = "ANGLE"
+    return obj
+
+
+def make_lounge_sofa(x, y, side, station_index, leather, seat_leather,
+                     dark, metal, warm_trim, underglow):
+    """Create a refined two-seat L sectional with a small, connected corner return."""
+    prefix = "Lounge_Sofa_%02d_%s" % (
+        station_index,
+        "Left" if side < 0 else "Right",
+    )
+    inward = -side
+    outer_x = x + side * 0.28
+    seat_z = 0.585
+
+    # A single L-shaped footprint: the main two-seat run turns inward by a short
+    # corner at its far end. The small return is visible in plan, not a bulky wall.
+    outline = (
+        (0.00, -1.12),
+        (0.72, -1.12),
+        (0.72, 0.58),
+        (0.96, 0.58),
+        (0.96, 1.12),
+        (0.00, 1.12),
+    )
+    make_lounge_l_prism(
+        prefix + "_Plinth_L",
+        outer_x,
+        y,
+        side,
+        outline,
+        0.215,
+        0.355,
+        dark,
+        0.035,
+    )
+    make_lounge_l_prism(
+        prefix + "_Bronze_Reveal_L",
+        outer_x,
+        y,
+        side,
+        tuple((u + 0.035, v) for u, v in outline[:-1]) + ((0.035, 1.085),),
+        0.355,
+        0.374,
+        warm_trim,
+        0.009,
+    )
+    make_lounge_l_prism(
+        prefix + "_Seat_Deck_L",
+        outer_x,
+        y,
+        side,
+        (
+            (0.055, -1.04),
+            (0.665, -1.04),
+            (0.665, 0.65),
+            (0.905, 0.65),
+            (0.905, 1.04),
+            (0.055, 1.04),
+        ),
+        0.375,
+        0.485,
+        leather,
+        0.025,
+    )
+
+    # Two broad, low-profile cushions on the main run.
+    for index, offset_y in enumerate((-0.535, 0.535), start=1):
+        cube(
+            prefix + "_Seat_Cushion_%02d" % index,
+            (outer_x + inward * 0.385, y + offset_y, seat_z),
+            (0.55, 0.94, 0.15),
+            seat_leather,
             0.045,
-            frame_mat,
         )
-    cube("Pinsetter_Recess_Light", (x, front_y + 0.02, 1.98), (0.68, 0.025, 0.035), glow_mat, 0.008)
 
-    # Compact lane number marker above the opening.
+    # One short corner cushion overlaps the rear main cushion to read as a
+    # continuous L rather than two disconnected benches.
+    cube(
+        prefix + "_Corner_Seat_Cushion",
+        (outer_x + inward * 0.795, y + 0.825, seat_z),
+        (0.43, 0.46, 0.15),
+        seat_leather,
+        0.045,
+    )
+
+    # Slim outer back along the full two-seat side.
+    cube(
+        prefix + "_Main_Back_Shell",
+        (outer_x + inward * 0.085, y, 0.825),
+        (0.17, 2.12, 0.62),
+        leather,
+        0.055,
+    )
+    cube(
+        prefix + "_Main_Back_Pad",
+        (outer_x + inward * 0.195, y, 0.83),
+        (0.075, 1.94, 0.48),
+        seat_leather,
+        0.035,
+    )
+
+    # A short perpendicular back closes only the corner end of the L.
+    # It is lower and thinner than the main back so the set stays visually light.
+    cube(
+        prefix + "_Corner_Back_Shell",
+        (outer_x + inward * 0.485, y + 1.035, 0.795),
+        (0.91, 0.15, 0.55),
+        leather,
+        0.05,
+    )
+    cube(
+        prefix + "_Corner_Back_Pad",
+        (outer_x + inward * 0.485, y + 0.935, 0.80),
+        (0.75, 0.075, 0.40),
+        seat_leather,
+        0.032,
+    )
+
+    # Low, compact armrest at the open end facing the lanes.
+    cube(
+        prefix + "_Front_Armrest",
+        (outer_x + inward * 0.365, y - 1.015, 0.675),
+        (0.68, 0.20, 0.26),
+        leather,
+        0.055,
+    )
+    cube(
+        prefix + "_Front_Armrest_Pad",
+        (outer_x + inward * 0.365, y - 1.015, 0.815),
+        (0.58, 0.15, 0.035),
+        seat_leather,
+        0.014,
+    )
+
+    # Small, grounded satin-metal feet. No decorative piping or floating seams.
+    for u in (0.12, 0.61):
+        for v in (-0.88, 0.88):
+            cylinder_between(
+                prefix + "_Main_Foot",
+                (outer_x + inward * u, y + v, 0.215),
+                (outer_x + inward * u, y + v, 0.255),
+                0.027,
+                metal,
+                vertices=24,
+            )
+    for u in (0.38, 0.82):
+        cylinder_between(
+            prefix + "_Corner_Foot",
+            (outer_x + inward * u, y + 0.86, 0.215),
+            (outer_x + inward * u, y + 0.86, 0.255),
+            0.027,
+            metal,
+            vertices=24,
+        )
+
+
+def make_lounge_table(x, y, station_index, tabletop, dark, metal, warm_trim):
+    """Create a low rectangular coffee table centred between the L-shaped sofas."""
+    prefix = "Lounge_Table_%02d" % station_index
+
+    for sx in (-0.25, 0.25):
+        for sy in (-0.31, 0.31):
+            cylinder_between(
+                prefix + "_Leg",
+                (x + sx, y + sy, 0.235),
+                (x + sx * 0.88, y + sy * 0.88, 0.475),
+                0.021,
+                metal,
+                vertices=24,
+            )
+
+    cube(
+        prefix + "_Undertop_Frame",
+        (x, y, 0.475),
+        (0.62, 0.78, 0.045),
+        dark,
+        0.018,
+    )
+    cube(
+        prefix + "_Walnut_Top",
+        (x, y, 0.525),
+        (0.70, 0.90, 0.065),
+        tabletop,
+        0.035,
+    )
+    cube(
+        prefix + "_Bronze_Inlay",
+        (x, y, 0.559),
+        (0.62, 0.82, 0.006),
+        warm_trim,
+        0.016,
+    )
+
+
+
+
+def make_pinsetter_recess(x, lane_number, frame_mat, dark_mat, glow_mat, lane_mat):
+    """Build a pin-height recess with one clean, downward-sloping ball channel."""
+    bay_width = LANE_PITCH - 0.075
+    cavity_front_y = BACK_WALL_FACE_Y - 0.12
+    cavity_back_y = PINSETTER_REAR_Y
+    cavity_depth = cavity_front_y - cavity_back_y
+    cavity_center_y = (cavity_front_y + cavity_back_y) * 0.5
+    cavity_height = PINSETTER_BAY_TOP_Z - PINSETTER_OPENING_BOTTOM_Z
+    cavity_center_z = (PINSETTER_BAY_TOP_Z + PINSETTER_OPENING_BOTTOM_Z) * 0.5
+
+    # Dark end panel and a short ceiling define the depth of the recess.
+    cube(
+        "Pinsetter_Recess_Back_%02d" % lane_number,
+        (x, cavity_back_y, cavity_center_z),
+        (bay_width, 0.14, cavity_height),
+        dark_mat,
+        0.025,
+    )
+    cube(
+        "Pinsetter_Recess_Ceiling_%02d" % lane_number,
+        (x, cavity_center_y, PINSETTER_BAY_TOP_Z - PINSETTER_HEADER_HEIGHT * 0.5),
+        (bay_width, cavity_depth, PINSETTER_HEADER_HEIGHT),
+        dark_mat,
+        0.018,
+    )
+
+    # A single solid ramp continues from the wooden runout and descends into
+    # the ball collection area. No rollers, pipes or conveyor parts are used.
+    ramp_start_y = PIN_RUNOUT_END_Y + 0.05
+    ramp_end_y = cavity_back_y + 0.20
+    ramp_start_z = LANE_DECK_TOP_Z
+    ramp_end_z = -0.02
+    ramp_half_width = LANE_WIDTH * 0.5
+    ramp_thickness = 0.09
+
+    vertices = [
+        (x - ramp_half_width, ramp_start_y, ramp_start_z),
+        (x + ramp_half_width, ramp_start_y, ramp_start_z),
+        (x + ramp_half_width, ramp_end_y, ramp_end_z),
+        (x - ramp_half_width, ramp_end_y, ramp_end_z),
+        (x - ramp_half_width, ramp_start_y, ramp_start_z - ramp_thickness),
+        (x + ramp_half_width, ramp_start_y, ramp_start_z - ramp_thickness),
+        (x + ramp_half_width, ramp_end_y, ramp_end_z - ramp_thickness),
+        (x - ramp_half_width, ramp_end_y, ramp_end_z - ramp_thickness),
+    ]
+    faces = [
+        (0, 3, 2, 1),  # sloped top surface
+        (4, 5, 6, 7),  # underside
+        (0, 4, 7, 3),  # left side
+        (1, 2, 6, 5),  # right side
+        (0, 1, 5, 4),  # entrance edge
+        (3, 7, 6, 2),  # lower end
+    ]
+    ramp_mesh = bpy.data.meshes.new("Pinsetter_Ball_Slope_Mesh_%02d" % lane_number)
+    ramp_mesh.from_pydata(vertices, [], faces)
+    ramp_mesh.materials.append(lane_mat)
+    ramp_mesh.update()
+    ramp_obj = bpy.data.objects.new("Pinsetter_Ball_Slope_%02d" % lane_number, ramp_mesh)
+    bpy.context.collection.objects.link(ramp_obj)
+    bevel = ramp_obj.modifiers.new("Soft ramp edges", "BEVEL")
+    bevel.width = 0.012
+    bevel.segments = 3
+
+    # Compact number plate remains above the opening, on the solid facade.
     marker_mat = material("Pinsetter | lane marker", (0.10, 0.12, 0.15), 0.36, 0.45)
-    visible_face_y = front_y + 0.47
-    cube("Pinsetter_Lane_Number_Plate", (x, visible_face_y, 2.16), (0.34, 0.035, 0.15), marker_mat, 0.018)
+    visible_face_y = BACK_WALL_FACE_Y + 0.025
+    lane_number_z = 1.02
+    cube(
+        "Pinsetter_Lane_Number_Plate_%02d" % lane_number,
+        (x, visible_face_y, lane_number_z),
+        (0.44, 0.035, 0.16),
+        marker_mat,
+        0.018,
+    )
     make_wall_text(
         "%02d" % lane_number,
-        (x, visible_face_y + 0.022, 2.16),
+        (x, visible_face_y + 0.022, lane_number_z),
         (-1, 0, 0),
         (0, 1, 0),
-        0.095,
+        0.10,
         glow_mat,
-        "Pinsetter_Lane_Number",
+        "Pinsetter_Lane_Number_%02d" % lane_number,
     )
+
 
 def make_monitor(x, y, z, frame, screen, cyan, pink):
     cube("Monitor_Housing", (x, y, z), (0.92, 0.12, 0.58), frame, 0.045)
@@ -748,6 +1501,387 @@ def make_wall_art_panel(x, y, z, facing, frame_mat, panel_mat, accent_mat, title
     make_wall_text("STRIKE", (text_x, y, z + 0.12), text_horizontal, text_normal, 0.30, title_mat, "Poster_Title")
     make_wall_text("BOWL  •  PLAY  •  REPEAT", (text_x, y, z - 0.24), text_horizontal, text_normal, 0.095, accent_mat, "Poster_Subtitle")
 
+def make_classic_wainscoting(side, walnut_mat, inset_mat, brass_mat):
+    """Traditional walnut lower-wall panelling with restrained brass trim."""
+    wall_x = ROOM_LEFT_X if side > 0 else ROOM_RIGHT_X
+    face_x = wall_x + side * 0.145
+    detail_x = face_x + side * 0.035
+    start_y = ROOM_BACK_Y + 0.45
+    end_y = ROOM_FRONT_Y - 0.45
+    panel_length = end_y - start_y
+    center_y = (start_y + end_y) * 0.5
+
+    cube("Classic_Wainscot_Backboard", (detail_x, center_y, 0.72),
+         (0.075, panel_length, 1.34), walnut_mat, 0.025)
+    for z, height, mat in (
+        (0.15, 0.12, walnut_mat),
+        (0.72, 0.075, brass_mat),
+        (1.34, 0.13, walnut_mat),
+        (1.42, 0.025, brass_mat),
+    ):
+        cube("Classic_Wainscot_Long_Rail", (detail_x + side * 0.045, center_y, z),
+             (0.035, panel_length, height), mat, 0.012)
+
+    bay_pitch = 1.62
+    bay_count = int(panel_length / bay_pitch)
+    for index in range(bay_count + 1):
+        y = start_y + index * bay_pitch
+        cube("Classic_Wainscot_Stile", (detail_x + side * 0.05, y, 0.76),
+             (0.075, 0.065, 1.02), walnut_mat, 0.018)
+    for index in range(bay_count):
+        y = start_y + (index + 0.5) * bay_pitch
+        cube("Classic_Wainscot_Inset", (detail_x + side * 0.062, y, 0.76),
+             (0.018, bay_pitch - 0.27, 0.77), inset_mat, 0.018)
+        for z in (0.36, 1.16):
+            cube("Classic_Wainscot_Inset_Trim", (detail_x + side * 0.075, y, z),
+                 (0.014, bay_pitch - 0.42, 0.018), brass_mat, 0.006)
+
+
+def make_classic_wall_sconce(side, y, brass_mat, glow_mat):
+    """An antique-brass wall light with a warm opal globe."""
+    wall_x = ROOM_LEFT_X if side > 0 else ROOM_RIGHT_X
+    plate_x = wall_x + side * 0.155
+    cube("Classic_Wall_Sconce_Backplate", (plate_x, y, 2.55),
+         (0.045, 0.22, 0.34), brass_mat, 0.025)
+    cylinder_between("Classic_Wall_Sconce_Arm",
+                     (plate_x + side * 0.02, y, 2.53),
+                     (plate_x + side * 0.22, y, 2.53), 0.025, brass_mat)
+    cylinder_between("Classic_Wall_Sconce_Globe_Collar",
+                     (plate_x + side * 0.22, y, 2.62),
+                     (plate_x + side * 0.25, y, 2.62), 0.06, brass_mat)
+    sphere("Classic_Wall_Sconce_Opal_Globe",
+           (plate_x + side * 0.27, y, 2.62), 0.115, glow_mat)
+
+
+def make_classic_wall_poster(side, y, heading, subtitle, frame_mat, paper_mat, brass_mat, ink_mat):
+    """A framed vintage bowling-club poster above the wood panelling."""
+    wall_x = ROOM_LEFT_X if side > 0 else ROOM_RIGHT_X
+    frame_x = wall_x + side * 0.17
+    face_x = wall_x + side * 0.247
+    text_x = wall_x + side * 0.272
+    z = 2.78
+    cube("Classic_Poster_Frame", (frame_x, y, z), (0.14, 1.60, 1.86), frame_mat, 0.035)
+    cube("Classic_Poster_Paper", (face_x, y, z), (0.025, 1.39, 1.64), paper_mat, 0.012)
+    for z_offset in (-0.64, 0.64):
+        cube("Classic_Poster_Brass_Rule", (text_x, y, z + z_offset),
+             (0.012, 1.20, 0.025), brass_mat, 0.006)
+    # Keep poster typography inside the narrow frame: two short lines, no overhang.
+    wrapped_heading = heading.replace(" ", chr(10), 1)
+    make_wall_text(wrapped_heading, (text_x + side * 0.012, y, z + 0.34),
+                   (0, side, 0), (side, 0, 0), 0.115, ink_mat, "Classic_Poster_Heading")
+    sphere("Classic_Poster_Bowling_Ball_Icon",
+           (text_x + side * 0.018, y, z - 0.10), 0.082, frame_mat)
+    make_wall_text(subtitle, (text_x + side * 0.014, y, z - 0.49),
+                   (0, side, 0), (side, 0, 0), 0.058, ink_mat, "Classic_Poster_Subtitle")
+
+
+def make_classic_trophy_case(side, y, walnut_mat, brass_mat, trophy_mat):
+    """An open-front, wood-framed trophy cabinet with brass cups."""
+    wall_x = ROOM_LEFT_X if side > 0 else ROOM_RIGHT_X
+    cabinet_x = wall_x + side * 0.17
+    face_x = wall_x + side * 0.245
+    center_z = 2.80
+    cube("Classic_Trophy_Case_Back", (cabinet_x, y, center_z),
+         (0.13, 1.92, 2.10), walnut_mat, 0.025)
+    for offset in (-0.91, 0.91):
+        cube("Classic_Trophy_Case_Side", (face_x, y + offset, center_z),
+             (0.09, 0.09, 2.12), brass_mat, 0.018)
+    for z in (1.78, 3.82):
+        cube("Classic_Trophy_Case_Rail", (face_x, y, z),
+             (0.09, 1.90, 0.08), brass_mat, 0.018)
+    for shelf_z in (2.20, 2.76, 3.32):
+        cube("Classic_Trophy_Case_Shelf", (face_x - side * 0.025, y, shelf_z),
+             (0.16, 1.72, 0.045), brass_mat, 0.012)
+        for offset in (-0.48, 0.0, 0.48):
+            trophy_y = y + offset
+            base_z = shelf_z + 0.045
+            cube("Classic_Trophy_Base", (face_x + side * 0.04, trophy_y, base_z + 0.035),
+                 (0.08, 0.17, 0.07), walnut_mat, 0.008)
+            cylinder_between("Classic_Trophy_Stem",
+                             (face_x + side * 0.04, trophy_y, base_z + 0.07),
+                             (face_x + side * 0.04, trophy_y, base_z + 0.19),
+                             0.018, trophy_mat)
+            bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=0.065, radius2=0.105,
+                                            depth=0.12,
+                                            location=(face_x + side * 0.04, trophy_y, base_z + 0.25))
+            cup = bpy.context.object
+            cup.name = "Classic_Trophy_Cup"
+            cup.data.materials.append(trophy_mat)
+
+
+def make_classic_pendant_light(x, y, brass_mat, dark_mat, opal_mat):
+    """A compact mid-century brass pendant with a warm opal globe."""
+    bpy.ops.mesh.primitive_cylinder_add(
+        vertices=32, radius=0.105, depth=0.045,
+        location=(x, y, 5.015),
+    )
+    canopy = bpy.context.object
+    canopy.name = "Classic_Pendant_Ceiling_Canopy"
+    canopy.data.materials.append(brass_mat)
+
+    cylinder_between(
+        "Classic_Pendant_Stem",
+        (x, y, 4.995),
+        (x, y, 4.68),
+        0.018,
+        brass_mat,
+    )
+    bpy.ops.mesh.primitive_cone_add(
+        vertices=40,
+        radius1=0.30,
+        radius2=0.115,
+        depth=0.18,
+        location=(x, y, 4.59),
+    )
+    shade = bpy.context.object
+    shade.name = "Classic_Pendant_Brass_Shade"
+    shade.data.materials.append(brass_mat)
+    bpy.ops.mesh.primitive_torus_add(
+        major_radius=0.292,
+        minor_radius=0.012,
+        major_segments=40,
+        minor_segments=8,
+        location=(x, y, 4.50),
+    )
+    rim = bpy.context.object
+    rim.name = "Classic_Pendant_Shade_Rim"
+    rim.data.materials.append(dark_mat)
+    sphere("Classic_Pendant_Opal_Globe", (x, y, 4.42), 0.115, opal_mat)
+
+
+def make_classic_side_wall_decor(walnut_mat, inset_mat, brass_mat, glow_mat,
+                                 paper_mat, ink_mat, trophy_mat):
+    """Give both long walls the traditional bowling-club treatment."""
+    for side in (1, -1):
+        make_classic_wainscoting(side, walnut_mat, inset_mat, brass_mat)
+        for y, heading, subtitle in (
+            (-5.9, "LEAGUE NIGHT", "BOWL WITH FRIENDS"),
+            (4.2, "STRIKE CLUB", "EST. 1978"),
+            (15.0, "BOWLING CLASSICS", "GOOD TIMES"),
+        ):
+            make_classic_wall_poster(side, y, heading, subtitle,
+                                     walnut_mat, paper_mat, brass_mat, ink_mat)
+        case_y = -1.5 if side > 0 else 9.0
+        make_classic_trophy_case(side, case_y, walnut_mat, brass_mat, trophy_mat)
+        for y in (-10.5, -4.5, 2.3, 8.9, 17.0):
+            if abs(y - case_y) > 1.7:
+                make_classic_wall_sconce(side, y, brass_mat, glow_mat)
+
+
+def make_backwall_heritage_plaques(center_x, wall_face_y, walnut_mat, inset_mat, brass_mat):
+    """Five restrained bowling-club emblems fill the wall below the lane sign."""
+    plaque_z = 1.88
+    plaque_width = 1.72
+    plaque_height = 0.94
+    front_y = wall_face_y + 0.06
+    for index, offset in enumerate((-4.35, -2.175, 0.0, 2.175, 4.35), start=1):
+        x = center_x + offset
+        cube(
+            "Back_Wall_Heritage_Plaque_Frame_%02d" % index,
+            (x, front_y, plaque_z),
+            (plaque_width, 0.12, plaque_height),
+            walnut_mat,
+            0.025,
+        )
+        cube(
+            "Back_Wall_Heritage_Plaque_Inset_%02d" % index,
+            (x, front_y + 0.073, plaque_z),
+            (plaque_width - 0.15, 0.025, plaque_height - 0.15),
+            inset_mat,
+            0.014,
+        )
+        for z_offset in (-0.34, 0.34):
+            cube(
+                "Back_Wall_Heritage_Plaque_Brass_Rule",
+                (x, front_y + 0.093, plaque_z + z_offset),
+                (plaque_width - 0.36, 0.018, 0.018),
+                brass_mat,
+                0.006,
+            )
+        # Three stylised pins and one ball form a simple repeated bowling crest.
+        icon_y = front_y + 0.115
+        for pin_offset in (-0.22, 0.0, 0.22):
+            cylinder_between(
+                "Back_Wall_Heritage_Pin",
+                (x + pin_offset, icon_y, plaque_z - 0.11),
+                (x + pin_offset, icon_y, plaque_z + 0.12),
+                0.032,
+                brass_mat,
+            )
+            sphere(
+                "Back_Wall_Heritage_Pin_Cap",
+                (x + pin_offset, icon_y, plaque_z + 0.13),
+                0.043,
+                brass_mat,
+            )
+        sphere(
+            "Back_Wall_Heritage_Ball",
+            (x + 0.47, icon_y, plaque_z - 0.02),
+            0.095,
+            walnut_mat,
+        )
+
+
+
+def make_front_lounge_feature_wall(center_x, wall_center_y, room_width,
+                                   walnut_mat, inset_mat, plaque_mat, burgundy_mat,
+                                   brass_mat, cream_mat, glow_mat):
+    """A warm focal wall behind the lounge seating, with club signage and joinery."""
+    face_y = wall_center_y - 0.125
+    board_y = face_y - 0.065
+    cube(
+        "Lounge_Back_Wall_Walnut_Wainscot",
+        (center_x, board_y, 0.72),
+        (room_width - 0.30, 0.11, 1.34),
+        walnut_mat,
+        0.025,
+    )
+    for z, height, mat in (
+        (0.15, 0.11, walnut_mat),
+        (0.72, 0.055, brass_mat),
+        (1.32, 0.12, walnut_mat),
+        (1.42, 0.025, brass_mat),
+    ):
+        cube(
+            "Lounge_Back_Wall_Wainscot_Rail",
+            (center_x, face_y - 0.13, z),
+            (room_width - 0.30, 0.035, height),
+            mat,
+            0.010,
+        )
+    for index in range(9):
+        x = center_x - (room_width - 0.9) * 0.5 + index * ((room_width - 0.9) / 8)
+        cube(
+            "Lounge_Back_Wall_Wainscot_Stile",
+            (x, face_y - 0.145, 0.77),
+            (0.065, 0.045, 1.02),
+            walnut_mat,
+            0.014,
+        )
+    for index in range(8):
+        x = center_x - (room_width - 0.9) * 0.5 + (index + 0.5) * ((room_width - 0.9) / 8)
+        cube(
+            "Lounge_Back_Wall_Wainscot_Inset",
+            (x, face_y - 0.151, 0.77),
+            ((room_width - 0.9) / 8 - 0.16, 0.018, 0.76),
+            inset_mat,
+            0.014,
+        )
+
+    # Large framed club sign above the sofas.
+    sign_width = 7.25
+    sign_height = 1.92
+    sign_z = 3.36
+    sign_y = face_y - 0.14
+    cube(
+        "Lounge_Back_Wall_Club_Sign_Frame",
+        (center_x, sign_y, sign_z),
+        (sign_width, 0.18, sign_height),
+        walnut_mat,
+        0.045,
+    )
+    cube(
+        "Lounge_Back_Wall_Club_Sign_Inset",
+        (center_x, sign_y - 0.105, sign_z),
+        (sign_width - 0.30, 0.035, sign_height - 0.28),
+        burgundy_mat,
+        0.025,
+    )
+    text_y = sign_y - 0.13
+    for z in (sign_z - 0.70, sign_z + 0.70):
+        cube(
+            "Lounge_Back_Wall_Club_Sign_Brass_Rule",
+            (center_x, text_y, z),
+            (sign_width - 0.70, 0.018, 0.025),
+            brass_mat,
+            0.006,
+        )
+    make_wall_text(
+        "BOWLING CLUB",
+        (center_x, text_y - 0.018, sign_z + 0.22),
+        (1, 0, 0),
+        (0, -1, 0),
+        0.52,
+        cream_mat,
+        "Lounge_Back_Wall_Club_Title",
+    )
+    make_wall_text(
+        "LEAGUE NIGHTS  •  EST. 1978  •  GOOD TIMES",
+        (center_x, text_y - 0.018, sign_z - 0.43),
+        (1, 0, 0),
+        (0, -1, 0),
+        0.135,
+        cream_mat,
+        "Lounge_Back_Wall_Club_Tagline",
+    )
+
+    # Compact side plaques balance the centrepiece without crowding the wall.
+    for side, title in ((-1, "OPEN" + chr(10) + "BOWLING"), (1, "LEAGUE" + chr(10) + "NIGHTS")):
+        x = center_x + side * 4.78
+        plaque_y = face_y - 0.13
+        cube(
+            "Lounge_Back_Wall_Side_Plaque_Frame",
+            (x, plaque_y, 3.30),
+            (1.35, 0.14, 1.72),
+            walnut_mat,
+            0.035,
+        )
+        cube(
+            "Lounge_Back_Wall_Side_Plaque_Inset",
+            (x, plaque_y - 0.085, 3.30),
+            (1.14, 0.025, 1.51),
+            plaque_mat,
+            0.018,
+        )
+        make_wall_text(
+            title,
+            (x, plaque_y - 0.105, 3.52),
+            (1, 0, 0),
+            (0, -1, 0),
+            0.155,
+            cream_mat,
+            "Lounge_Back_Wall_Side_Plaque_Title",
+        )
+        sphere(
+            "Lounge_Back_Wall_Side_Plaque_Ball",
+            (x, plaque_y - 0.13, 3.02),
+            0.085,
+            brass_mat,
+        )
+        make_wall_text(
+            "EST. 1978",
+            (x, plaque_y - 0.105, 2.78),
+            (1, 0, 0),
+            (0, -1, 0),
+            0.075,
+            cream_mat,
+            "Lounge_Back_Wall_Side_Plaque_Footer",
+        )
+
+    # Pair of small brass wall lamps flanking the feature.
+    for x in (center_x - 5.85, center_x + 5.85):
+        cube(
+            "Lounge_Back_Wall_Sconce_Backplate",
+            (x, face_y - 0.10, 3.38),
+            (0.22, 0.055, 0.34),
+            brass_mat,
+            0.018,
+        )
+        cylinder_between(
+            "Lounge_Back_Wall_Sconce_Arm",
+            (x, face_y - 0.13, 3.38),
+            (x, face_y - 0.32, 3.38),
+            0.022,
+            brass_mat,
+        )
+        sphere(
+            "Lounge_Back_Wall_Sconce_Globe",
+            (x, face_y - 0.36, 3.38),
+            0.105,
+            glow_mat,
+        )
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     bpy.ops.object.select_all(action="SELECT")
@@ -782,14 +1916,44 @@ def main():
     wall = material("Walls | warm fine plaster", (0.48, 0.45, 0.40), 0.82)
     add_noise_finish(wall, 38.0, 0.12, 0.010, (0.76, 0.90),
                      ((0.39, 0.37, 0.33), (0.53, 0.49, 0.43)))
-    brick = material("Columns | warm textured brick", (0.30, 0.105, 0.065), 0.86)
-    add_noise_finish(brick, 24.0, 0.26, 0.022, (0.78, 0.94),
-                     ((0.20, 0.065, 0.042), (0.38, 0.15, 0.095)))
-    ceiling = material("Ceiling | midnight acoustic panels", (0.018, 0.021, 0.029), 0.92)
-    add_noise_finish(ceiling, 68.0, 0.16, 0.012, (0.82, 0.96),
-                     ((0.012, 0.015, 0.022), (0.030, 0.035, 0.047)))
+    brick = material("Back wall | deep oxblood plaster", (0.19, 0.035, 0.045), 0.82)
+    add_noise_finish(brick, 42.0, 0.10, 0.008, (0.78, 0.92),
+                     ((0.145, 0.022, 0.030), (0.235, 0.055, 0.060)))
+
+    heritage_green = material("Walls | heritage forest green", (0.045, 0.105, 0.072), 0.84)
+    add_noise_finish(heritage_green, 34.0, 0.08, 0.006, (0.78, 0.92),
+                     ((0.025, 0.070, 0.048), (0.070, 0.145, 0.095)))
+    walnut_panelling = material("Walls | dark walnut panelling", (0.095, 0.038, 0.019), 0.32, 0.08)
+    add_wood_grain(walnut_panelling,
+                   ((0.045, 0.017, 0.009), (0.085, 0.032, 0.016), (0.14, 0.060, 0.027)),
+                   (0.28, 0.38))
+    green_inset = material("Walls | deep green panel inlay", (0.018, 0.055, 0.038), 0.56, 0.04)
+    brass = material("Decor | aged brass", (0.43, 0.27, 0.105), 0.29, 0.72)
+    # One shared warm cream stock keeps every vintage poster the same beige,
+    # including panels farther from the wall sconces.
+    poster_paper = material(
+        "Decor | uniform warm beige poster stock",
+        (0.64, 0.49, 0.32),
+        0.78,
+        0.0,
+        (0.38, 0.25, 0.13),
+        0.18,
+    )
+    poster_ink = material("Decor | warm ivory lettering", (0.88, 0.72, 0.48), 0.62, 0.0)
+    trophy_gold = material("Decor | trophy gold", (0.62, 0.39, 0.12), 0.22, 0.78)
+    warm_glow = material("Lighting | warm opal glow", (0.95, 0.66, 0.34), 0.24, 0.0,
+                         (1.0, 0.46, 0.16), 1.5)
+    brand_gold = material("Branding | vintage warm gold", (0.82, 0.59, 0.29), 0.34, 0.28,
+                          (0.85, 0.43, 0.13), 0.55)
+    brand_cream = material("Branding | warm cream", (0.88, 0.76, 0.54), 0.52, 0.0,
+                            (0.78, 0.45, 0.19), 0.30)
+    ceiling = material("Ceiling | stained walnut acoustic panels", (0.055, 0.027, 0.015), 0.72)
+    add_wood_grain(
+        ceiling,
+        ((0.025, 0.011, 0.006), (0.048, 0.022, 0.011), (0.085, 0.040, 0.020)),
+        (0.48, 0.62),
+    )
     white = material("Pins | polished ivory resin", (0.90, 0.89, 0.82), 0.22)
-    add_noise_finish(white, 145.0, 0.025, 0.0015, (0.18, 0.25))
     add_coat(white, 0.22, 0.16)
     red = material("Pins | glossy red enamel", (0.72, 0.018, 0.025), 0.20)
     add_coat(red, 0.30, 0.13)
@@ -807,23 +1971,71 @@ def main():
     for ball_mat in ball_mats:
         add_coat(ball_mat, 0.42, 0.12)
 
-    # Architectural shell.
-    cube("Hall_Floor", (0, 0, -0.22), (ROOM_WIDTH, ROOM_LENGTH, 0.42), floor, 0.08)
-    cube("Hall_Ceiling", (0, 0, ROOM_HEIGHT), (ROOM_WIDTH, ROOM_LENGTH, 0.32), ceiling, 0.06)
-    cube("Back_Wall", (0, -ROOM_LENGTH / 2, ROOM_HEIGHT / 2), (ROOM_WIDTH, 0.25, ROOM_HEIGHT), wall, 0.04)
-    cube("Left_Wall", (-ROOM_WIDTH / 2, 0, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), wall, 0.04)
-    cube("Right_Wall", (ROOM_WIDTH / 2, 0, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), wall, 0.04)
-    cube("Front_Wall_Lintel", (0, ROOM_LENGTH / 2, ROOM_HEIGHT - 0.35), (ROOM_WIDTH, 0.25, 0.7), wall, 0.04)
+    # Premium lounge furniture: cognac leather, smoked walnut and subtle warm metal.
+    lounge_leather = material("Lounge | cognac leather", (0.30, 0.105, 0.045), 0.42, 0.02)
+    add_coat(lounge_leather, 0.16, 0.34)
+    lounge_seat_leather = material("Lounge | caramel seat leather", (0.43, 0.19, 0.085), 0.34, 0.02)
+    add_coat(lounge_seat_leather, 0.20, 0.30)
+    lounge_walnut = material("Lounge | smoked walnut", (0.095, 0.040, 0.020), 0.30, 0.08)
+    add_wood_grain(
+        lounge_walnut,
+        ((0.055, 0.022, 0.012), (0.085, 0.035, 0.018), (0.13, 0.060, 0.028)),
+        (0.28, 0.36),
+    )
+    lounge_trim = material("Lounge | warm brushed bronze", (0.34, 0.19, 0.085), 0.28, 0.72)
+    lounge_underglow = material(
+        "Lounge | soft amber underglow",
+        (0.34, 0.12, 0.025),
+        0.3,
+        0.0,
+        (0.95, 0.26, 0.045),
+        0.65,
+    )
 
-    # Seven fixed lanes, plus one continuous, flat wooden approach zone.
-    # The approach is shared across all lanes so there are no metal channels or
-    # raised edge trims where players stand and release the ball.
+    # Architectural shell. The rear facade now sits on the pin line and is
+    # built around eight open bays instead of a flat wall behind a separate block.
+    cube("Hall_Floor", (ROOM_CENTER_X, ROOM_CENTER_Y, -0.22), (ROOM_WIDTH, ROOM_LENGTH, 0.42), floor, 0.08)
+    cube("Hall_Ceiling", (ROOM_CENTER_X, ROOM_CENTER_Y, ROOM_HEIGHT), (ROOM_WIDTH, ROOM_LENGTH, 0.32), ceiling, 0.06)
+    rear_wall_center_y = BACK_WALL_FACE_Y - 0.125
+    # Solid masonry above the openings and a low plinth below the lane deck.
+    # This leaves only a pin-height slot for each lane, not a full-height doorway.
+    upper_wall_height = ROOM_HEIGHT - PINSETTER_OPENING_TOP_Z
+    cube(
+        "Back_Wall_Upper",
+        (ROOM_CENTER_X, rear_wall_center_y, PINSETTER_OPENING_TOP_Z + upper_wall_height * 0.5),
+        (ROOM_WIDTH, 0.25, upper_wall_height),
+        brick,
+        0.035,
+    )
+    lower_wall_height = LANE_DECK_BOTTOM_Z - (-0.01)
+    cube(
+        "Back_Wall_Lower",
+        (ROOM_CENTER_X, rear_wall_center_y, -0.01 + lower_wall_height * 0.5),
+        (ROOM_WIDTH, 0.25, lower_wall_height),
+        brick,
+        0.018,
+    )
+    cube("Left_Wall", (ROOM_LEFT_X, ROOM_CENTER_Y, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), heritage_green, 0.04)
+    cube("Right_Wall", (ROOM_RIGHT_X, ROOM_CENTER_Y, ROOM_HEIGHT / 2), (0.25, ROOM_LENGTH, ROOM_HEIGHT), heritage_green, 0.04)
+    # The front wall moves out with the extended lounge floor; the original rear wall is fixed.
+    cube("Front_Wall", (ROOM_CENTER_X, ROOM_FRONT_Y, (ROOM_HEIGHT - 0.7) / 2),
+         (ROOM_WIDTH, 0.25, ROOM_HEIGHT - 0.7), heritage_green, 0.04)
+    cube("Front_Wall_Lintel", (ROOM_CENTER_X, ROOM_FRONT_Y, ROOM_HEIGHT - 0.35),
+         (ROOM_WIDTH, 0.25, 0.7), heritage_green, 0.04)
+
+    # Eight fixed lanes, followed by one continuous maple approach/lounge floor.
+    # Extend the wooden surface all the way to the inner face of the new front wall.
     lane_centers = [(i - CENTER_LANE) * LANE_PITCH for i in range(LANE_COUNT)]
-    approach_width = 11.8
+    approach_start_y = LANE_LENGTH / 2
+    approach_end_y = ROOM_FRONT_Y - 0.14
+    # Exact combined width of all lane decks and the two outer gutters.
+    approach_width = (LANE_COUNT - 1) * LANE_PITCH + LANE_WIDTH + 2 * GUTTER_WIDTH
+    approach_length = approach_end_y - approach_start_y
+    approach_center_y = (approach_start_y + approach_end_y) * 0.5
     cube(
         "Approach_Floor",
-        (0, 11.25, 0.155),
-        (approach_width, APPROACH_LENGTH, 0.11),
+        (ROOM_CENTER_X, approach_center_y, 0.155),
+        (approach_width, approach_length, 0.11),
         approach,
         0.025,
     )
@@ -833,16 +2045,27 @@ def main():
         for side in (-1, 1):
             gx = x + side * (LANE_WIDTH / 2 + GUTTER_WIDTH / 2)
             # Gutters end at the foul line; the approach itself remains a flat floor.
-            make_gutter("Lane_%02d_Gutter" % (i + 1), gx, -9.0, 8.72, gutter)
+            make_gutter("Lane_%02d_Gutter" % (i + 1), gx, -9.0, 9.0, gutter)
         # Foul line and subtle lane-board seams / aiming arrows.
         cube("Foul_Line", (x, 8.72, 0.214), (LANE_WIDTH, 0.035, 0.008), dark)
         for arrow_y in (3.4, 0.4):
             for a in (-1, 0, 1):
                 tri = cube("Lane_Aiming_Mark", (x + a * 0.18, arrow_y, 0.214), (0.035, 0.18, 0.008), dark, 0.004)
                 tri.rotation_euler[2] = math.radians(35 if a < 0 else (-35 if a > 0 else 0))
-        # Pin deck ends in a recessed service bay, not a row of solid vertical blockers.
-        cube("Pin_Deck", (x, -9.55, 0.12), (LANE_WIDTH, 1.1, 0.12), dark, 0.015)
-        make_pinsetter_recess(x, i + 1, metal, dark, cyan)
+        # Continue the wooden lane beyond the pin formation into the recessed bay.
+        runout_length = -9.0 - PIN_RUNOUT_END_Y
+        runout_center_y = (-9.0 + PIN_RUNOUT_END_Y) * 0.5
+        cube(
+            "Pin_Runout_Wood_%02d" % (i + 1),
+            (x, runout_center_y, 0.155),
+            (LANE_WIDTH, runout_length, 0.11),
+            wood,
+            0.018,
+        )
+        for side in (-1, 1):
+            gx = x + side * (LANE_WIDTH / 2 + GUTTER_WIDTH / 2)
+            make_gutter("Pin_Runout_Gutter_%02d" % (i + 1), gx, PIN_RUNOUT_END_Y, -9.0, gutter)
+        make_pinsetter_recess(x, i + 1, metal, dark, brand_gold, wood)
         # Decorative pins on the six inactive lanes; lane 4 uses live Godot rigid bodies.
         if i != CENTER_LANE:
             for row in range(4):
@@ -853,78 +2076,239 @@ def main():
                     py = -7.70 - row * 0.28
                     make_pin("Static_Pin_Lane_%02d" % (i + 1), (px, py, 0.215), white, red)
 
-        # Low separators run BETWEEN the lanes, alongside the gutters.
-        # They stop before the pin deck and approach, so they never obstruct the throw.
+        # The divider sits exactly on the meeting line of the two neighbouring
+        # gutter lips and runs flush from the pin deck start to the foul-line end.
         if i < LANE_COUNT - 1:
-            divider_x = x + LANE_PITCH / 2
-            # Low, rounded lane dividers: a subtle guide rather than tall walls.
-            cube("Lane_Separator", (divider_x, 0.0, 0.275), (0.050, 17.6, 0.13), dark, 0.020)
-            cube("Lane_Separator_Cap", (divider_x, 0.0, 0.3525), (0.072, 17.6, 0.025), metal, 0.012)
-        # Ball rack at each approach, offset to the right of its lane.
-        make_ball_rack(x + 0.78, 12.35, metal, dark, ball_mats[(i % 3):(i % 3) + 3] if i % 3 <= 2 else ball_mats[:3])
+            divider_x = x + LANE_WIDTH / 2 + GUTTER_WIDTH
+            divider_start_y = -LANE_LENGTH / 2
+            divider_end_y = LANE_LENGTH / 2
+            divider_length = divider_end_y - divider_start_y
+            divider_center_y = (divider_start_y + divider_end_y) * 0.5
+            # The lower edge slightly overlaps the gutter lips so no dark slit remains.
+            cube(
+                "Lane_Separator",
+                (divider_x, divider_center_y, 0.250),
+                (0.050, divider_length, 0.120),
+                dark,
+                0.012,
+            )
+            cube(
+                "Lane_Separator_Cap",
+                (divider_x, divider_center_y, 0.315),
+                (0.078, divider_length, 0.022),
+                metal,
+                0.010,
+            )
+        # Keep ball racks on alternating lanes only: 1, 3, 5 and 7 from the left.
+        if i % 2 == 0:
+            make_ball_rack(x + 0.78, 12.35, metal, dark, ball_mats)
 
+    # Thin partitions continue the lane separators through the rear facade
+    # and into the individual pinsetter recesses.
+    partition_start_y = BACK_WALL_FACE_Y - 0.125
+    partition_end_y = PINSETTER_REAR_Y + 0.10
+    partition_length = partition_start_y - partition_end_y
+    partition_center_y = (partition_start_y + partition_end_y) * 0.5
+    partition_height = PINSETTER_BAY_TOP_Z - PINSETTER_OPENING_BOTTOM_Z
+    partition_center_z = (PINSETTER_BAY_TOP_Z + PINSETTER_OPENING_BOTTOM_Z) * 0.5
+    for i in range(LANE_COUNT - 1):
+        partition_x = (lane_centers[i] + lane_centers[i + 1]) * 0.5
+        cube(
+            "Pinsetter_Bay_Partition_%02d" % (i + 1),
+            (partition_x, partition_center_y, partition_center_z),
+            (0.075, partition_length, partition_height),
+            dark,
+            0.018,
+        )
 
-    # Ball collection pit behind the pin decks: recessed dark trough and return machinery.
-    cube("Ball_Pit_Recess", (0, -11.15, -0.02), (10.4, 2.35, 0.16), dark, 0.06)
-    cube("Ball_Pit_Back_Housing", (0, -12.45, 0.62), (10.2, 0.42, 1.15), dark, 0.08)
-    cube("Ball_Pit_Conveyor", (0, -11.25, 0.12), (9.8, 1.85, 0.10), metal, 0.025)
-    for x in (-4.7, -3.2, -1.6, 0.0, 1.6, 3.2, 4.7):
-        cylinder_between("Ball_Pit_Roller", (x, -12.0, 0.24), (x, -10.55, 0.24), 0.055, metal)
-    # A low rear lip visually hides the end of the ball channel.
-    cube("Ball_Pit_Lip", (0, -10.05, 0.32), (10.3, 0.16, 0.55), dark, 0.035)
+    # No exposed metal cross-beam above the openings. The upper wall starts
+    # directly at the opening height and provides the clean finished edge.
+
+    # Four mirrored lounge groups behind the ball returns.
+    # Each group has a left and right L-shaped sofa facing inward toward a shared table.
+    # The open end of every group points toward the bowling lanes.
+    return_centers = [lane_centers[i] + 0.78 for i in range(0, LANE_COUNT, 2)]
+    lounge_sofa_y = 16.10
+    lounge_sofa_x_offset = 1.14
+    lounge_table_y = 16.05
+    for station_index, lounge_x in enumerate(return_centers, start=1):
+        make_lounge_sofa(
+            lounge_x - lounge_sofa_x_offset,
+            lounge_sofa_y,
+            -1,
+            station_index,
+            lounge_leather,
+            lounge_seat_leather,
+            dark,
+            metal,
+            lounge_trim,
+            lounge_underglow,
+        )
+        make_lounge_table(
+            lounge_x,
+            lounge_table_y,
+            station_index,
+            lounge_walnut,
+            dark,
+            metal,
+            lounge_trim,
+        )
+        make_lounge_sofa(
+            lounge_x + lounge_sofa_x_offset,
+            lounge_sofa_y,
+            1,
+            station_index,
+            lounge_leather,
+            lounge_seat_leather,
+            dark,
+            metal,
+            lounge_trim,
+            lounge_underglow,
+        )
+
 
     # Monitor row, one display per lane, with a matching overhead support beam.
-    cube("Monitor_Support_Beam", (0, 3.2, 4.72), (10.4, 0.16, 0.16), metal, 0.035)
+    cube("Monitor_Support_Beam", (ROOM_CENTER_X, 3.2, 4.72),
+         (10.4 + LANE_PITCH, 0.16, 0.16), walnut_panelling, 0.035)
     for i, x in enumerate(lane_centers):
-        make_monitor(x, 2.9, 4.12, dark, screen, cyan, pink)
+        make_monitor(x, 2.9, 4.12, walnut_panelling, screen, brand_gold, brand_cream)
 
-    # Brick piers and wall trims add scale and break up the large blank surfaces.
-    for y in (-10.7, -4.5, 2.0, 8.5, 13.5):
-        for x in (-ROOM_WIDTH / 2 + 0.22, ROOM_WIDTH / 2 - 0.22):
-            cube("Brick_Pier", (x, y, 2.4), (0.24, 0.55, 4.8), brick, 0.025)
-    cube("Rear_Wall_Trim", (0, -14.35, 3.1), (11.8, 0.08, 0.18), metal, 0.02)
-
-    # Branded wall treatments: illuminated feature sign and framed lane posters.
-    # Back-wall lettering faces the approach and compensates for the
-    # hall's 180-degree rotation in main.tscn.
+    # Vintage branding above the pinsetter openings.
     backwall_text_horizontal = (-1, 0, 0)
     backwall_text_normal = (0, 1, 0)
-    make_wall_text("STRIKE ZONE", (0, -14.30, 3.75), backwall_text_horizontal, backwall_text_normal, 0.92, cyan, "Main_Backwall_Sign")
-    make_wall_text("BOWLING  •  FRIENDS  •  GOOD TIMES", (0, -14.29, 3.05), backwall_text_horizontal, backwall_text_normal, 0.22, pink, "Main_Backwall_Tagline")
-    for y in (-8.0, -1.5, 5.0, 11.0):
-        make_wall_art_panel(-6.12, y, 3.15, "left", dark, screen, cyan, pink)
-        make_wall_art_panel(6.12, y, 3.15, "right", dark, screen, cyan, pink)
+    make_wall_text(
+        "STRIKE ZONE",
+        (ROOM_CENTER_X, BACK_WALL_FACE_Y + 0.035, 3.45),
+        backwall_text_horizontal,
+        backwall_text_normal,
+        0.82,
+        brand_gold,
+        "Main_Backwall_Sign",
+    )
+    make_wall_text(
+        "BOWLING  •  FRIENDS  •  GOOD TIMES",
+        (ROOM_CENTER_X, BACK_WALL_FACE_Y + 0.035, 2.82),
+        backwall_text_horizontal,
+        backwall_text_normal,
+        0.20,
+        brand_cream,
+        "Main_Backwall_Tagline",
+    )
 
-    # Long continuous accent lines visually tie the wall posters together.
-    for side in (-1, 1):
-        wall_x = side * 6.055
-        cube("Sidewall_Lower_LED_Trim", (wall_x, 0.0, 0.82), (0.035, 26.8, 0.035), cyan, 0.012)
-        cube("Sidewall_Upper_LED_Trim", (wall_x, 0.0, 4.55), (0.035, 26.8, 0.035), pink, 0.012)
-        cube("Sidewall_Dark_Wainscot", (side * 6.02, 0.0, 0.48), (0.055, 27.1, 0.72), dark, 0.018)
-        # Narrow warm-metal slats add texture between the framed posters.
-        for slat_y in (-5.0, 1.5, 8.0, 13.0):
-            for offset in (-0.34, -0.17, 0.0, 0.17, 0.34):
-                cube(
-                    "Sidewall_Decorative_Slat",
-                    (side * 6.005, slat_y + offset, 2.85),
-                    (0.055, 0.045, 2.55),
-                    metal,
-                    0.012,
-                )
+    # Frame the oxblood feature wall like an old bowling-club signboard.
+    trim_y = BACK_WALL_FACE_Y + 0.065
+    sign_width = 10.1
+    sign_center_z = 3.32
+    sign_height = 1.54
+    for z in (2.55, 4.09):
+        cube(
+            "Back_Wall_Walnut_Horizontal_Frame",
+            (ROOM_CENTER_X, trim_y, z),
+            (sign_width, 0.12, 0.13),
+            walnut_panelling,
+            0.025,
+        )
+        cube(
+            "Back_Wall_Brass_Inlay",
+            (ROOM_CENTER_X, trim_y + 0.068, z - (0.045 if z > 4.0 else -0.045)),
+            (sign_width - 0.18, 0.018, 0.018),
+            brass,
+            0.006,
+        )
+    for side_offset in (-sign_width * 0.5, sign_width * 0.5):
+        cube(
+            "Back_Wall_Walnut_Vertical_Frame",
+            (ROOM_CENTER_X + side_offset, trim_y, sign_center_z),
+            (0.14, 0.12, sign_height),
+            walnut_panelling,
+            0.025,
+        )
+        cube(
+            "Back_Wall_Brass_Vertical_Inlay",
+            (ROOM_CENTER_X + side_offset + (0.0 if side_offset > 0 else 0.0),
+             trim_y + 0.068, sign_center_z),
+            (0.018, 0.018, sign_height - 0.16),
+            brass,
+            0.006,
+        )
 
+    # Traditional walnut, forest-green, brass, posters and trophy cabinets.
+    make_classic_side_wall_decor(
+        walnut_panelling, green_inset, brass, warm_glow,
+        poster_paper, poster_ink, trophy_gold,
+    )
 
-    # Recessed ceiling light housings are geometry only; real lighting is added in Godot.
-    diffuser = material("Lighting | frosted opal diffuser", (0.78, 0.82, 0.84), 0.28, 0.0,
-                        (0.72, 0.82, 1.0), 1.2)
-    for y in (-9.0, -4.0, 1.0, 6.0, 11.0):
-        for x in (-4.2, -1.4, 1.4, 4.2):
-            cube("Ceiling_Light_Housing", (x, y, 5.015), (1.15, 0.62, 0.045), metal, 0.035)
-            cube("Ceiling_Light_Diffuser", (x, y, 4.985), (1.02, 0.49, 0.018), diffuser, 0.025)
+    # Fill the lower rear-wall field without touching the lane openings.
+    make_backwall_heritage_plaques(
+        ROOM_CENTER_X, BACK_WALL_FACE_Y, walnut_panelling, green_inset, brass,
+    )
+
+    # The lounge-end wall becomes a framed club feature instead of a blank plaster plane.
+    make_front_lounge_feature_wall(
+        ROOM_CENTER_X, ROOM_FRONT_Y, ROOM_WIDTH,
+        walnut_panelling, green_inset, wall, brick, brass, brand_cream, warm_glow,
+    )
+
+    # Classic brass-and-opal pendants replace the dense grid of cool office panels.
+    pendant_xs = [
+        (lane_centers[i] + lane_centers[i + 1]) * 0.5
+        for i in range(0, LANE_COUNT, 2)
+    ]
+    for y in (-5.8, 0.4, 7.0, 13.8):
+        for x in pendant_xs:
+            make_classic_pendant_light(x, y, brass, dark, warm_glow)
+
+    # Full PBR bake is required for the in-game GLB; preview mode is separate.
+    # Audit every mesh before saving so the editable source and baked GLB
+    # never contain geometry with empty or invalid material assignments.
+    ensure_mesh_material_assignments([
+        obj for obj in bpy.context.scene.objects
+        if obj.type == "MESH" and len(obj.data.polygons) > 0
+    ])
 
     # Save the editable source first: it keeps the original procedural materials intact.
+    # Static pin instances intentionally keep their origin at the base.
+    # Their mesh datablock is shared, so do not run origin_set on these instances.
+    bpy.ops.object.select_all(action="DESELECT")
+    # Primitive meshes already have centered origins. Only custom meshes built
+    # from world-space vertices need their origins recentered; doing this to every
+    # decorative cube, sphere and text object becomes expensive as the hall grows.
+    origin_objects = [
+        obj for obj in bpy.context.scene.objects
+        if obj.type == "MESH" and (
+            "Gutter" in obj.name
+            or obj.name == "BallRack_Formed_Return_Channel"
+            or obj.name.startswith("Lounge_Sofa_")
+            or obj.name.startswith("Pinsetter_Ball_Slope_")
+        )
+    ]
+    for obj in origin_objects:
+        obj.select_set(True)
+    if origin_objects:
+        bpy.context.view_layer.objects.active = origin_objects[0]
+        bpy.ops.object.origin_set(type="ORIGIN_GEOMETRY", center="BOUNDS")
     bpy.ops.object.select_all(action="SELECT")
-    bpy.ops.object.origin_set(type="ORIGIN_GEOMETRY", center="BOUNDS")
+
+    # Apply the user-approved review layout and procedural wall/ceiling materials
+    # only for the production bake. Preview generation remains non-destructive.
+    if __import__("os").environ.get("BLENDER_HALL_APPLY_REVIEW", "").strip() == "1":
+        review_script = ROOT / "blender" / "prepare_hall_review.py"
+        if not review_script.exists():
+            raise FileNotFoundError("Approved hall review script is missing: " + str(review_script))
+        review_namespace = {
+            "__name__": "__main__",
+            "__file__": str(review_script),
+        }
+        exec(compile(review_script.read_text(encoding="utf-8"), str(review_script), "exec"), review_namespace)
+        bpy.context.view_layer.update()
+        bpy.ops.object.select_all(action="SELECT")
+
     bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
+
+    # Quick preview mode: save the editable .blend and skip the expensive GLB bake/export.
+    if __import__("os").environ.get("BLENDER_HALL_BLEND_ONLY", "").strip() == "1":
+        print("BLEND-ONLY PREVIEW complete:", BLEND_PATH)
+        raise SystemExit(0)
 
     # Bake the original per-object procedural shaders into shared UV atlases.
     # The export-only material copies use those atlases; the .blend remains procedural.
@@ -932,9 +2316,14 @@ def main():
         obj for obj in bpy.context.scene.objects
         if obj.type == "MESH" and len(obj.data.polygons) > 0
     ]
-    materials = collect_mesh_materials(mesh_objects)
+    bake_mesh_objects = [
+        obj for obj in mesh_objects
+        if not obj.name.startswith("Static_Pin_Lane_")
+    ]
+    materials = collect_mesh_materials(bake_mesh_objects)
     with tempfile.TemporaryDirectory(prefix="bowling_hall_pbr_") as temp_dir:
-        atlases = bake_pbr_atlases(mesh_objects, materials, temp_dir)
+        atlases = bake_pbr_atlases(bake_mesh_objects, materials, temp_dir)
+        # Static pins keep their clean ivory/enamel Principled materials.
         apply_gltf_baked_materials(mesh_objects, materials, atlases)
 
         bpy.ops.object.select_all(action="SELECT")

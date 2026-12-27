@@ -32,6 +32,9 @@ var _setup_background: ColorRect
 var _setup_center: CenterContainer
 var _main_menu_layer: Control
 var _game_camera: Camera3D
+var _menu_camera_tour_tween: Tween
+var _menu_camera_tour_active: bool = false
+var _menu_camera_look_target: Vector3 = Vector3.ZERO
 var _bowling_controller: Node
 var _in_game_menu_button: Button
 var _in_game_menu_open: bool = false
@@ -160,17 +163,144 @@ func _set_menu_camera(menu_view: bool) -> void:
 		return
 
 	if menu_view:
-		# A static diagonal view reveals more of the hall while the player is in the menus.
+		# The main menu gets a slow, repeating cinematic tour of the bowling hall.
 		_game_camera.set_process(false)
-		_game_camera.fov = 63.0
-		_game_camera.global_position = Vector3(5.5, 4.2, 10.0)
-		_game_camera.look_at(Vector3(-0.2, 1.0, -6.5), Vector3.UP)
+		_start_menu_camera_tour()
 	else:
-		# Give the gameplay camera control back to bowling_camera.gd.
+		# Stop the menu animation before bowling_camera.gd takes control again.
+		_stop_menu_camera_tour()
 		_game_camera.fov = 55.0
 		_game_camera.set_process(true)
 
 	_game_camera.make_current()
+
+
+func _process(_delta: float) -> void:
+	if _menu_camera_tour_active and is_instance_valid(_game_camera):
+		_game_camera.look_at(_menu_camera_look_target, Vector3.UP)
+
+
+func _get_menu_camera_shots() -> Array[Dictionary]:
+	# The rear pin wall is immediately behind PinFormation at Z ~= -7.7.
+	# Keep all camera positions on the playable / lounge side of that wall.
+	# The lounge is at the positive-Z end of the hall. Targets are varied so the
+	# tour explores the lanes, approach, ball returns and seating rather than one point.
+	return [
+		{
+			# Wide establishing shot: reuse the previously working static menu view.
+			"position": Vector3(0.0, 4.0, 10.0),
+			"target": Vector3(-0.2, 1.0, -6.5),
+			"fov": 63.0,
+			"move": 7.5,
+			"hold": 1.8,
+		},
+		{
+			# Low tracking angle alongside the right-hand lanes, looking toward the pins.
+			"position": Vector3(4.0, 1.65, 4.0),
+			"target": Vector3(0.0, 0.8, -6.2),
+			"fov": 55.0,
+			"move": 6.0,
+			"hold": 1.5,
+		},
+		{
+			# Reverse wide view from the approach end, looking back across the lanes.
+			"position": Vector3(1.2, 2.9, 13.2),
+			"target": Vector3(-0.2, 1.0, -4.8),
+			"fov": 60.0,
+			"move": 6.0,
+			"hold": 1.6,
+		},
+		{
+			# Diagonal view of the left lanes, gutters and separators.
+			"position": Vector3(-4.7, 2.5, 1.0),
+			"target": Vector3(-1.2, 1.1, -5.2),
+			"fov": 59.0,
+			"move": 6.2,
+			"hold": 1.5,
+		},
+		{
+			# Ball-return area between the lanes and lounge.
+			"position": Vector3(2.8, 2.3, 11.8),
+			"target": Vector3(2.2, 1.05, 15.7),
+			"fov": 55.0,
+			"move": 6.8,
+			"hold": 1.5,
+		},
+		{
+			# Lounge fly-by from inside the room, facing the sofas and club wall.
+			"position": Vector3(0.0, 3.8, 10.8),
+			"target": Vector3(0.0, 1.2, 20.5),
+			"fov": 64.0,
+			"move": 7.0,
+			"hold": 1.8,
+		},
+	]
+
+func _start_menu_camera_tour() -> void:
+	if _game_camera == null:
+		return
+	if _menu_camera_tour_tween != null and _menu_camera_tour_tween.is_running():
+		return
+
+	var shots := _get_menu_camera_shots()
+	if shots.is_empty():
+		return
+
+	var first_shot: Dictionary = shots[0]
+	_game_camera.global_position = first_shot["position"]
+	_game_camera.fov = float(first_shot["fov"])
+	_menu_camera_look_target = first_shot["target"]
+	_game_camera.look_at(_menu_camera_look_target, Vector3.UP)
+	_menu_camera_tour_active = true
+
+	_menu_camera_tour_tween = create_tween()
+	_menu_camera_tour_tween.set_loops()
+	_menu_camera_tour_tween.tween_interval(float(first_shot["hold"]))
+
+	for shot_index in range(1, shots.size()):
+		var shot: Dictionary = shots[shot_index]
+		_append_menu_camera_transition(shot)
+		_menu_camera_tour_tween.tween_interval(float(shot["hold"]))
+
+	# Return smoothly to the opening wide shot; the loop's first interval holds it.
+	_append_menu_camera_transition(first_shot)
+
+
+func _append_menu_camera_transition(shot: Dictionary) -> void:
+	var duration := float(shot["move"])
+	var transition := _menu_camera_tour_tween.tween_property(
+		_game_camera,
+		"global_position",
+		shot["position"],
+		duration
+	)
+	transition.set_trans(Tween.TRANS_SINE)
+	transition.set_ease(Tween.EASE_IN_OUT)
+
+	var target_transition := _menu_camera_tour_tween.parallel().tween_property(
+		self,
+		"_menu_camera_look_target",
+		shot["target"],
+		duration
+	)
+	target_transition.set_trans(Tween.TRANS_SINE)
+	target_transition.set_ease(Tween.EASE_IN_OUT)
+
+	var fov_transition := _menu_camera_tour_tween.parallel().tween_property(
+		_game_camera,
+		"fov",
+		float(shot["fov"]),
+		duration
+	)
+	fov_transition.set_trans(Tween.TRANS_SINE)
+	fov_transition.set_ease(Tween.EASE_IN_OUT)
+
+
+func _stop_menu_camera_tour() -> void:
+	_menu_camera_tour_active = false
+	if _menu_camera_tour_tween != null:
+		_menu_camera_tour_tween.kill()
+		_menu_camera_tour_tween = null
 
 
 func _clear_main_menu() -> void:
@@ -567,7 +697,7 @@ func _close_settings_screen() -> void:
 		_show_main_menu()
 
 
-func _show_settings_screen() -> void:
+func _show_settings_screen(selected_tab_name: String = "") -> void:
 	_clear_main_menu()
 
 	_main_menu_layer = Control.new()
@@ -622,7 +752,7 @@ func _show_settings_screen() -> void:
 
 	var title := _make_label("Ustawienia", 31, COLOR_PANEL)
 	heading_column.add_child(title)
-	var subtitle := _make_label("Dopasuj obraz, dźwięk, sterowanie i połączenia telefonów.", 14, Color("#dbcab3"))
+	var subtitle := _make_label("Dopasuj dźwięk, kalibrację, grafikę i połączenia telefonów.", 14, Color("#dbcab3"))
 	heading_column.add_child(subtitle)
 
 	var tabs := TabContainer.new()
@@ -630,20 +760,20 @@ func _show_settings_screen() -> void:
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	layout.add_child(tabs)
 
-	var general_page := Control.new()
-	general_page.name = "Ogólne"
-	tabs.add_child(general_page)
+	var audio_page := Control.new()
+	audio_page.name = "Dźwięk"
+	tabs.add_child(audio_page)
+	_build_audio_settings_page(audio_page)
 
-	var scroll := ScrollContainer.new()
-	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	general_page.add_child(scroll)
+	var calibration_page := Control.new()
+	calibration_page.name = "Kalibracja"
+	tabs.add_child(calibration_page)
+	_build_calibration_settings_page(calibration_page)
 
-	var sections := VBoxContainer.new()
-	sections.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sections.add_theme_constant_override("separation", 12)
-	scroll.add_child(sections)
+	var graphics_page := Control.new()
+	graphics_page.name = "Grafika"
+	tabs.add_child(graphics_page)
+	_build_graphics_settings_page(graphics_page)
 
 	if _settings_return_to_game and GameSessionData.is_started:
 		var phones_page := Control.new()
@@ -651,14 +781,58 @@ func _show_settings_screen() -> void:
 		tabs.add_child(phones_page)
 		_build_phone_settings_page(phones_page)
 
-	var graphics_section := _make_settings_section(
-		sections,
-		"GRAFIKA",
-		"Wygładzanie krawędzi i ostrość tekstur na torach."
-	)
-	_add_antialiasing_option(graphics_section)
-	_add_anisotropic_option(graphics_section)
+	match selected_tab_name:
+		"Kalibracja":
+			tabs.current_tab = 1
+		"Grafika":
+			tabs.current_tab = 2
+		"Telefony":
+			tabs.current_tab = 3
 
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 10)
+	layout.add_child(footer)
+
+	var reset_button := _make_main_menu_button("Przywróć domyślne", false)
+	reset_button.custom_minimum_size = Vector2(220, 48)
+	reset_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	reset_button.add_theme_font_size_override("font_size", 15)
+	reset_button.pressed.connect(func() -> void:
+		AudioManager.reset_user_settings()
+		_apply_controller_settings()
+		_show_settings_screen()
+	)
+	footer.add_child(reset_button)
+
+	var footer_spacer := Control.new()
+	footer_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(footer_spacer)
+
+	var back_label := "←    Wróć do menu pauzy" if _settings_return_to_game else "←    Wróć do menu"
+	var back_button := _make_main_menu_button(back_label, true)
+	back_button.custom_minimum_size = Vector2(240, 48)
+	back_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	back_button.add_theme_font_size_override("font_size", 15)
+	back_button.pressed.connect(_close_settings_screen)
+	footer.add_child(back_button)
+
+
+func _make_settings_page_content(parent: Control) -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	parent.add_child(scroll)
+
+	var sections := VBoxContainer.new()
+	sections.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sections.add_theme_constant_override("separation", 12)
+	scroll.add_child(sections)
+	return sections
+
+
+func _build_audio_settings_page(parent: Control) -> void:
+	var sections := _make_settings_page_content(parent)
 	var audio_section := _make_settings_section(
 		sections,
 		"DŹWIĘK",
@@ -687,10 +861,13 @@ func _show_settings_screen() -> void:
 			AudioManager.set_effects_volume(value / 100.0)
 	)
 
+
+func _build_calibration_settings_page(parent: Control) -> void:
+	var sections := _make_settings_page_content(parent)
 	var controller_section := _make_settings_section(
 		sections,
-		"STEROWANIE TELEFONEM",
-		"Regulacja wykrywania zamachu i przechyłu. Zmiany działają od razu i są zapisywane."
+		"KALIBRACJA STEROWANIA",
+		"Regulacja wykrywania zamachu i przechyłu telefonu. Zmiany działają od razu i są zapisywane."
 	)
 	_add_settings_slider(
 		controller_section,
@@ -740,32 +917,155 @@ func _show_settings_screen() -> void:
 		"°"
 	)
 
-	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override("separation", 10)
-	layout.add_child(footer)
 
-	var reset_button := _make_main_menu_button("Przywróć domyślne", false)
-	reset_button.custom_minimum_size = Vector2(220, 48)
-	reset_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	reset_button.add_theme_font_size_override("font_size", 15)
-	reset_button.pressed.connect(func() -> void:
-		AudioManager.reset_user_settings()
-		_apply_controller_settings()
-		_show_settings_screen()
+func _build_graphics_settings_page(parent: Control) -> void:
+	var sections := _make_settings_page_content(parent)
+	var preset_section := _make_settings_section(
+		sections,
+		"PRESET GRAFICZNY",
+		"Wybierz gotowy profil. Profil Własny odblokowuje szczegółowe opcje poniżej."
 	)
-	footer.add_child(reset_button)
+	var preset_row := _make_settings_option_row(
+		preset_section,
+		"Jakość grafiki",
+		"Niski oszczędza zasoby, Ultra włącza najbardziej wymagające efekty."
+	)
+	var preset_option := OptionButton.new()
+	preset_option.custom_minimum_size = Vector2(220, 38)
+	preset_option.add_item("Low", AudioManager.GRAPHICS_LOW)
+	preset_option.add_item("Medium", AudioManager.GRAPHICS_MEDIUM)
+	preset_option.add_item("High", AudioManager.GRAPHICS_HIGH)
+	preset_option.add_item("Ultra", AudioManager.GRAPHICS_ULTRA)
+	preset_option.add_item("Własny", AudioManager.GRAPHICS_CUSTOM)
+	for index in range(preset_option.item_count):
+		if preset_option.get_item_id(index) == AudioManager.graphics_preset:
+			preset_option.select(index)
+	preset_row.add_child(preset_option)
+	preset_option.add_theme_font_size_override("font_size", 13)
+	preset_option.item_selected.connect(func(index: int) -> void:
+		AudioManager.set_graphics_preset(preset_option.get_item_id(index))
+		_show_settings_screen("Grafika")
+	)
 
-	var footer_spacer := Control.new()
-	footer_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	footer.add_child(footer_spacer)
+	var renderer_method := RenderingServer.get_current_rendering_method()
+	var renderer_label := _make_label(
+		"Aktywny renderer: %s" % renderer_method,
+		12,
+		Color("#c4ad96")
+	)
+	preset_section.add_child(renderer_label)
 
-	var back_label := "←    Wróć do menu pauzy" if _settings_return_to_game else "←    Wróć do menu"
-	var back_button := _make_main_menu_button(back_label, true)
-	back_button.custom_minimum_size = Vector2(240, 48)
-	back_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-	back_button.add_theme_font_size_override("font_size", 15)
-	back_button.pressed.connect(_close_settings_screen)
-	footer.add_child(back_button)
+	var custom_section := _make_settings_section(
+		sections,
+		"KONFIGURACJA WŁASNA",
+		"Zmiany są stosowane natychmiast i zapisywane na tym komputerze."
+	)
+	var custom_card := custom_section.get_parent().get_parent() as PanelContainer
+	custom_card.visible = AudioManager.graphics_preset == AudioManager.GRAPHICS_CUSTOM
+
+	_add_antialiasing_option(custom_section)
+	_add_anisotropic_option(custom_section)
+	_add_settings_slider(
+		custom_section,
+		"Skalowanie rozdzielczości 3D",
+		"100% oznacza pełną rozdzielczość. Niższa wartość poprawia płynność kosztem ostrości.",
+		AudioManager.graphics_render_scale * 100.0,
+		60.0,
+		100.0,
+		5.0,
+		_on_graphics_render_scale_changed,
+		"%"
+	)
+	_add_settings_slider(
+		custom_section,
+		"Intensywność SSAO",
+		"Wzmacnia cienie kontaktowe i przyciemnienie szczelin oraz narożników.",
+		AudioManager.graphics_ssao_intensity,
+		0.0,
+		1.5,
+		0.05,
+		_on_graphics_ssao_intensity_changed,
+		""
+	)
+	_add_graphics_toggle(
+		custom_section,
+		"SSAO – cienie kontaktowe",
+		"Lepsza głębia w narożnikach, przy meblach i przy elementach torów.",
+		AudioManager.graphics_ssao_enabled,
+		_on_graphics_ssao_toggled
+	)
+	var supports_forward_plus := renderer_method == "forward_plus"
+	_add_graphics_toggle(
+		custom_section,
+		"SSR – odbicia ekranowe",
+		"Odbicia na wypolerowanych torach i kulach. Wymaga renderera Forward+.",
+		AudioManager.graphics_ssr_enabled,
+		_on_graphics_ssr_toggled,
+		not supports_forward_plus
+	)
+	_add_graphics_toggle(
+		custom_section,
+		"Glow – poświata świateł",
+		"Delikatna poświata lamp i podświetlonych elementów.",
+		AudioManager.graphics_glow_enabled,
+		_on_graphics_glow_toggled
+	)
+	_add_graphics_toggle(
+		custom_section,
+		"Volumetric Fog – mgła wolumetryczna",
+		"Subtelne smugi światła. Efekt jest wymagający i dostępny w Forward+.",
+		AudioManager.graphics_volumetric_fog_enabled,
+		_on_graphics_fog_toggled,
+		not supports_forward_plus
+	)
+
+	var ssr_row := _make_settings_option_row(
+		custom_section,
+		"Jakość odbić SSR",
+		"Więcej kroków poprawia zasięg i dokładność odbić, ale obciąża GPU."
+	)
+	var ssr_option := OptionButton.new()
+	ssr_option.custom_minimum_size = Vector2(220, 38)
+	for steps in [32, 48, 64, 96, 128]:
+		ssr_option.add_item("%d kroków" % steps, steps)
+	for index in range(ssr_option.item_count):
+		if ssr_option.get_item_id(index) == AudioManager.graphics_ssr_max_steps:
+			ssr_option.select(index)
+	ssr_row.add_child(ssr_option)
+	ssr_option.add_theme_font_size_override("font_size", 13)
+	ssr_option.disabled = not supports_forward_plus
+	ssr_option.item_selected.connect(func(index: int) -> void:
+		AudioManager.set_graphics_ssr_max_steps(ssr_option.get_item_id(index))
+	)
+
+
+func _add_graphics_toggle(
+	parent: VBoxContainer,
+	title_text: String,
+	description_text: String,
+	initial_value: bool,
+	on_changed: Callable,
+	disabled: bool = false
+) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	parent.add_child(row)
+
+	var labels := VBoxContainer.new()
+	labels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	labels.add_child(_make_label(title_text, 14, COLOR_PANEL))
+	var hint := _make_label(description_text, 11, Color("#c4ad96"))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	labels.add_child(hint)
+	row.add_child(labels)
+
+	var toggle := CheckButton.new()
+	toggle.button_pressed = initial_value
+	toggle.disabled = disabled
+	row.add_child(toggle)
+	toggle.toggled.connect(func(value: bool) -> void:
+		on_changed.call(value)
+	)
 
 
 func _build_phone_settings_page(parent: Control) -> void:
@@ -1224,6 +1524,30 @@ func _add_settings_slider(
 		value_label.text = "%s%s" % [str(snappedf(value, step)), suffix]
 		on_changed.call(value)
 	)
+
+
+func _on_graphics_render_scale_changed(value: float) -> void:
+	AudioManager.set_graphics_render_scale(value / 100.0)
+
+
+func _on_graphics_ssao_intensity_changed(value: float) -> void:
+	AudioManager.set_graphics_ssao_intensity(value)
+
+
+func _on_graphics_ssao_toggled(value: bool) -> void:
+	AudioManager.set_graphics_ssao_enabled(value)
+
+
+func _on_graphics_ssr_toggled(value: bool) -> void:
+	AudioManager.set_graphics_ssr_enabled(value)
+
+
+func _on_graphics_glow_toggled(value: bool) -> void:
+	AudioManager.set_graphics_glow_enabled(value)
+
+
+func _on_graphics_fog_toggled(value: bool) -> void:
+	AudioManager.set_graphics_volumetric_fog_enabled(value)
 
 
 func _on_dead_zone_slider_changed(value: float) -> void:
