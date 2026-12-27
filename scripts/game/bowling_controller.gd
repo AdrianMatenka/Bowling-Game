@@ -15,6 +15,8 @@ signal ball_selection_toggle_requested
 signal ball_selection_move_requested(direction: int)
 signal ball_selection_confirm_requested
 signal ball_selection_cancel_requested
+signal game_over_continue_requested
+signal game_over_menu_requested
 
 # Wartości odczytane w pionowej pozycji telefonu.
 # Są tymczasowe i będą później kalibrowane.
@@ -81,6 +83,9 @@ var swing_peak: float = 0.0
 var swing_peak_axes: Vector3 = Vector3.ZERO
 var prepared_hook_amount: float = 0.0
 
+var game_over_controls_active: bool = false
+var game_over_controllers: Array[Dictionary] = []
+
 
 func _ready():
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -141,6 +146,10 @@ func connect_to_player(ip: String) -> bool:
 
 
 func _process(delta: float) -> void:
+	if game_over_controls_active:
+		_process_game_over_controllers()
+		return
+
 	if not socket_initialized:
 		return
 
@@ -200,6 +209,85 @@ func _set_active_player_connected(value: bool) -> void:
 	var active_player: PlayerData = GameSessionData.get_current_player()
 	if active_player != null:
 		active_player.controller_connected = value
+
+
+func set_game_over_controls_active(enabled: bool) -> void:
+	if game_over_controls_active == enabled:
+		return
+
+	game_over_controls_active = enabled
+	if not enabled:
+		for entry in game_over_controllers:
+			var end_controller: DSUController = entry.get("controller")
+			if end_controller != null:
+				end_controller.disconnect_from_phone()
+		game_over_controllers.clear()
+		return
+
+	# Stop the active player's normal input connection. During the results screen,
+	# open one lightweight DSU listener per player so anyone can choose A or B.
+	if dsu_controller != null and socket_initialized:
+		dsu_controller.disconnect_from_phone()
+	socket_initialized = false
+	connected = false
+	latest_data.clear()
+	_set_active_player_connected(false)
+	_set_connection_state(&"disconnected")
+	set_aim_mode(false)
+	set_position_axis(0.0)
+	reset_swing_state()
+
+	game_over_controllers.clear()
+	for player in GameSessionData.players:
+		var end_controller := DSUController.new()
+		if not end_controller.connect_to_phone(player.controller_ip):
+			print("Could not open results-screen controller listener for ", player.display_name)
+			continue
+
+		game_over_controllers.append({
+			"controller": end_controller,
+			"player_name": player.display_name,
+			"button_a_previous": false,
+			"button_b_previous": false,
+		})
+		print("Results-screen controller listener started for ", player.display_name)
+
+	print("Results-screen controller listeners: ", game_over_controllers.size())
+
+
+func _process_game_over_controllers() -> void:
+	var selected_action: StringName = &""
+
+	for index in range(game_over_controllers.size()):
+		var entry: Dictionary = game_over_controllers[index]
+		var end_controller: DSUController = entry.get("controller")
+		if end_controller == null:
+			continue
+
+		end_controller.update_data()
+		var data: Dictionary = end_controller.get_data()
+		var is_connected := bool(data.get("connected", false))
+		var button_a := bool(data.get("button_a", false)) if is_connected else false
+		var button_b := bool(data.get("button_b", false)) if is_connected else false
+		var button_a_previous := bool(entry.get("button_a_previous", false))
+		var button_b_previous := bool(entry.get("button_b_previous", false))
+
+		if selected_action.is_empty() and is_connected:
+			if button_a and not button_a_previous:
+				selected_action = &"continue"
+			elif button_b and not button_b_previous:
+				selected_action = &"menu"
+
+		entry["button_a_previous"] = button_a
+		entry["button_b_previous"] = button_b
+		game_over_controllers[index] = entry
+
+	# Emit after polling every client. The receiver can safely close this listener
+	# array and reload the scene without invalidating the loop above.
+	if selected_action == &"continue":
+		game_over_continue_requested.emit()
+	elif selected_action == &"menu":
+		game_over_menu_requested.emit()
 
 
 func process_ball_selection_button() -> void:
@@ -550,6 +638,9 @@ func get_controller_data() -> Dictionary:
 
 
 func disconnect_from_phone() -> void:
+	if game_over_controls_active:
+		set_game_over_controls_active(false)
+
 	var was_active := socket_initialized or connected or connection_state != &"disconnected"
 	if dsu_controller != null and socket_initialized:
 		dsu_controller.disconnect_from_phone()
