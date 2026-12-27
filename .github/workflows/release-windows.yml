@@ -3,6 +3,7 @@ name: Build Windows Release
 on:
   push:
     branches:
+      - development
       - main
   pull_request:
     branches:
@@ -51,7 +52,7 @@ jobs:
         working-directory: gdextension
         run: |
           set -euo pipefail
-          mkdir -p ../../libraries/godot-cpp
+          mkdir -p ../../libraries
           git clone --no-checkout https://github.com/godotengine/godot-cpp.git ../../libraries/godot-cpp
           git -C ../../libraries/godot-cpp fetch --depth 1 origin 7d69bf214ce5f4bd2a75ce9047f606bdd536e679
           git -C ../../libraries/godot-cpp checkout --detach FETCH_HEAD
@@ -156,7 +157,7 @@ jobs:
           retention-days: 14
 
       - name: Publish GitHub Release v1.0.0
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'Release: Bowling Game v1.0.0')
+        if: "${{ github.event_name == 'push' && contains(github.event.head_commit.message, 'Release: Bowling Game v1.0.0') }}"
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.0
