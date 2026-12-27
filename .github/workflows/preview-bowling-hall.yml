@@ -5,7 +5,8 @@ on:
     branches:
       - development
     paths:
-      - blender/generate_bowling_hall.py
+      - blender/prepare_hall_review.py
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,7 +18,7 @@ concurrency:
 jobs:
   preview:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Check out current development sources
         uses: actions/checkout@v4
@@ -30,15 +31,18 @@ jobs:
         with:
           version: "5.3"
 
-      - name: Generate editable hall only
+      - name: Generate the editable hall without baking or GLB export
         env:
           BLENDER_HALL_BLEND_ONLY: "1"
         run: blender --background --python blender/generate_bowling_hall.py
 
-      - name: Upload editable Blender project
+      - name: Apply review-only layout and material refinements
+        run: blender --background assets/models/bowling_hall.blend --python blender/prepare_hall_review.py
+
+      - name: Upload the review Blender project
         uses: actions/upload-artifact@v4
         with:
-          name: bowling-hall-blend-preview
-          path: assets/models/bowling_hall.blend
+          name: bowling-hall-layout-review
+          path: assets/models/bowling_hall_review.blend
           if-no-files-found: error
           retention-days: 7
