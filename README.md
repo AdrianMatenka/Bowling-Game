@@ -6,7 +6,7 @@
 
 > **Status: Preparing the first Windows release (v1.0.0).**
 >
-> The project is being prepared for its first public release. A packaged Windows `.exe` is not available yet. The initial release is planned as **v1.0.0** after the final environment, gameplay and release-build tests.
+> The Windows x86_64 release pipeline is configured. **v1.0.0** will be published after the automated native build, Godot export and startup smoke test complete successfully.
 
 ---
 
@@ -139,7 +139,7 @@ The generated `gdextension/bin` files are intentionally excluded from Git. The G
 
 ## Releases
 
-The first standalone Windows x86_64 package is built by GitHub Actions and published on the [GitHub Releases page](https://github.com/AdrianMatenka/Bowling-Game/releases) after a successful release build.
+The standalone Windows x86_64 package is built by GitHub Actions and published on the [GitHub Releases page](https://github.com/AdrianMatenka/Bowling-Game/releases) after a successful build of the tagged release commit.
 
 The **v1.0.0** download is a Windows ZIP archive containing the game executable, the native DSU controller extension, required MinGW runtime libraries and a quick-start README. Godot Engine and the editor are not required to run the packaged game.
 
