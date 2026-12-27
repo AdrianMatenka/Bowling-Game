@@ -185,6 +185,39 @@ omni_range = 7.2
 omni_attenuation = 1.25
 shadow_enabled = false
 
+; Warm practical lights over the extended front lounge (Blender Y=19.2 maps to Godot Z=-19.2).
+[node name="LoungePendantLight_1_1" type="OmniLight3D" parent="."]
+position = Vector3(-5.32, 4.22, -19.20)
+light_color = Color(1, 0.84, 0.68, 1)
+light_energy = 1.65
+omni_range = 7.2
+omni_attenuation = 1.25
+shadow_enabled = false
+
+[node name="LoungePendantLight_1_2" type="OmniLight3D" parent="."]
+position = Vector3(-2.28, 4.22, -19.20)
+light_color = Color(1, 0.84, 0.68, 1)
+light_energy = 1.65
+omni_range = 7.2
+omni_attenuation = 1.25
+shadow_enabled = false
+
+[node name="LoungePendantLight_1_3" type="OmniLight3D" parent="."]
+position = Vector3(0.76, 4.22, -19.20)
+light_color = Color(1, 0.84, 0.68, 1)
+light_energy = 1.65
+omni_range = 7.2
+omni_attenuation = 1.25
+shadow_enabled = false
+
+[node name="LoungePendantLight_1_4" type="OmniLight3D" parent="."]
+position = Vector3(3.80, 4.22, -19.20)
+light_color = Color(1, 0.84, 0.68, 1)
+light_energy = 1.65
+omni_range = 7.2
+omni_attenuation = 1.25
+shadow_enabled = false
+
 [node name="BowlingHall" parent="." unique_id=1709690657 instance=ExtResource("9_hall")]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, -0.209)
 
