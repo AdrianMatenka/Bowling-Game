@@ -32,6 +32,9 @@ var _setup_background: ColorRect
 var _setup_center: CenterContainer
 var _main_menu_layer: Control
 var _game_camera: Camera3D
+var _menu_camera_tour_tween: Tween
+var _menu_camera_tour_active: bool = false
+var _menu_camera_look_target: Vector3 = Vector3.ZERO
 var _bowling_controller: Node
 var _in_game_menu_button: Button
 var _in_game_menu_open: bool = false
@@ -160,17 +163,130 @@ func _set_menu_camera(menu_view: bool) -> void:
 		return
 
 	if menu_view:
-		# A static diagonal view reveals more of the hall while the player is in the menus.
+		# The main menu gets a slow, repeating cinematic tour of the bowling hall.
 		_game_camera.set_process(false)
-		_game_camera.fov = 63.0
-		_game_camera.global_position = Vector3(5.5, 4.2, 10.0)
-		_game_camera.look_at(Vector3(-0.2, 1.0, -6.5), Vector3.UP)
+		_start_menu_camera_tour()
 	else:
-		# Give the gameplay camera control back to bowling_camera.gd.
+		# Stop the menu animation before bowling_camera.gd takes control again.
+		_stop_menu_camera_tour()
 		_game_camera.fov = 55.0
 		_game_camera.set_process(true)
 
 	_game_camera.make_current()
+
+
+func _process(_delta: float) -> void:
+	if _menu_camera_tour_active and is_instance_valid(_game_camera):
+		_game_camera.look_at(_menu_camera_look_target, Vector3.UP)
+
+
+func _get_menu_camera_shots() -> Array[Dictionary]:
+	# Positions are in the Godot world coordinate system used by main.tscn.
+	# Each shot is composed to show a different part of the hall.
+	return [
+		{
+			"position": Vector3(5.5, 4.2, 10.0),
+			"target": Vector3(-0.2, 1.0, -6.5),
+			"fov": 63.0,
+			"hold": 1.8,
+		},
+		{
+			"position": Vector3(4.4, 1.65, 2.0),
+			"target": Vector3(-0.2, 0.75, -7.8),
+			"fov": 55.0,
+			"move": 6.0,
+			"hold": 1.6,
+		},
+		{
+			"position": Vector3(1.6, 2.15, 11.4),
+			"target": Vector3(0.0, 0.95, 7.7),
+			"fov": 52.0,
+			"move": 5.2,
+			"hold": 1.7,
+		},
+		{
+			"position": Vector3(-5.1, 2.55, -3.2),
+			"target": Vector3(-0.1, 1.0, -5.8),
+			"fov": 58.0,
+			"move": 6.4,
+			"hold": 1.7,
+		},
+		{
+			"position": Vector3(-0.8, 2.75, -13.2),
+			"target": Vector3(-2.3, 1.1, -20.5),
+			"fov": 57.0,
+			"move": 6.0,
+			"hold": 2.0,
+		},
+	]
+
+
+func _start_menu_camera_tour() -> void:
+	if _game_camera == null:
+		return
+	if _menu_camera_tour_tween != null and _menu_camera_tour_tween.is_running():
+		return
+
+	var shots := _get_menu_camera_shots()
+	if shots.is_empty():
+		return
+
+	var first_shot: Dictionary = shots[0]
+	_game_camera.global_position = first_shot["position"]
+	_game_camera.fov = float(first_shot["fov"])
+	_menu_camera_look_target = first_shot["target"]
+	_game_camera.look_at(_menu_camera_look_target, Vector3.UP)
+	_menu_camera_tour_active = true
+
+	_menu_camera_tour_tween = create_tween()
+	_menu_camera_tour_tween.set_loops()
+	_menu_camera_tour_tween.tween_interval(float(first_shot["hold"]))
+
+	for shot_index in range(1, shots.size()):
+		var shot: Dictionary = shots[shot_index]
+		_append_menu_camera_transition(shot)
+		_menu_camera_tour_tween.tween_interval(float(shot["hold"]))
+
+	# Return smoothly to the opening wide shot before the cycle repeats.
+	_append_menu_camera_transition(first_shot)
+	_menu_camera_tour_tween.tween_interval(float(first_shot["hold"]))
+
+
+func _append_menu_camera_transition(shot: Dictionary) -> void:
+	var duration := float(shot["move"])
+	var transition := _menu_camera_tour_tween.tween_property(
+		_game_camera,
+		"global_position",
+		shot["position"],
+		duration
+	)
+	transition.set_trans(Tween.TRANS_SINE)
+	transition.set_ease(Tween.EASE_IN_OUT)
+
+	var target_transition := _menu_camera_tour_tween.parallel().tween_property(
+		self,
+		"_menu_camera_look_target",
+		shot["target"],
+		duration
+	)
+	target_transition.set_trans(Tween.TRANS_SINE)
+	target_transition.set_ease(Tween.EASE_IN_OUT)
+
+	var fov_transition := _menu_camera_tour_tween.parallel().tween_property(
+		_game_camera,
+		"fov",
+		float(shot["fov"]),
+		duration
+	)
+	fov_transition.set_trans(Tween.TRANS_SINE)
+	fov_transition.set_ease(Tween.EASE_IN_OUT)
+
+
+func _stop_menu_camera_tour() -> void:
+	_menu_camera_tour_active = false
+	if _menu_camera_tour_tween != null:
+		_menu_camera_tour_tween.kill()
+		_menu_camera_tour_tween = null
 
 
 func _clear_main_menu() -> void:
