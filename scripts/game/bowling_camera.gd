@@ -17,6 +17,7 @@ extends Camera3D
 
 var _ball: Node3D
 var _pin_formation: Node3D
+var _front_pin_focus_position: Vector3
 var _camera_z_position: float
 var _shot_camera_active: bool = false
 var _manual_zoom_active: bool = false
@@ -28,6 +29,9 @@ func _ready() -> void:
     process_priority = 2
     _ball = get_node("../BowlingBall") as Node3D
     _pin_formation = get_node("../PinFormation") as Node3D
+    # Capture the nominal head-pin focus point once from the formation origin.
+    # It stays fixed even when the physical pin is knocked over or removed.
+    _front_pin_focus_position = _pin_formation.to_global(Vector3(0.0, focus_height, 0.0))
     _camera_z_position = _ball.global_position.z + camera_distance_behind_ball
 
     _update_lateral_position()
@@ -97,20 +101,9 @@ func _update_lateral_position() -> void:
 
 
 func _look_at_front_pin() -> void:
-    var target_x := _pin_formation.global_position.x
-    var target_z := focus_point_z
-
-    # PinFormation creates the head pin first (row 0, column 0).
-    if _pin_formation.get_child_count() > 0:
-        var front_pin := _pin_formation.get_child(0) as Node3D
-        if is_instance_valid(front_pin):
-            target_x = front_pin.global_position.x
-            target_z = front_pin.global_position.z
-
-    look_at(
-        Vector3(target_x, focus_height, target_z),
-        Vector3.UP
-    )
+    # Aim at the standard, original position of the head pin. Do not follow the
+    # physical pin instance: it can move, rotate or be deleted after a strike.
+    look_at(_front_pin_focus_position, Vector3.UP)
 
 
 func _animate_fov(target_fov: float, duration: float) -> void:
