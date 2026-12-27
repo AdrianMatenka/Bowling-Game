@@ -1,0 +1,168 @@
+name: Build Windows Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows x86_64 package
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Godot 4.8 and Windows export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.8.0
+          use-dotnet: false
+          include-templates: true
+
+      - name: Set up MSYS2 UCRT64 toolchain
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-scons
+
+      - name: Build the release GDExtension
+        shell: msys2 {0}
+        working-directory: gdextension
+        run: |
+          set -euo pipefail
+          mkdir -p ../../libraries/godot-cpp
+          git clone --no-checkout https://github.com/godotengine/godot-cpp.git ../../libraries/godot-cpp
+          git -C ../../libraries/godot-cpp fetch --depth 1 origin 7d69bf214ce5f4bd2a75ce9047f606bdd536e679
+          git -C ../../libraries/godot-cpp checkout --detach FETCH_HEAD
+          scons platform=windows target=template_release arch=x86_64 -j2
+          test -f bin/bowling.dll
+          echo "Release GDExtension built successfully."
+
+      - name: Import project resources
+        shell: pwsh
+        run: |
+          godot --headless --editor --path . --import --quit
+          if ($LASTEXITCODE -ne 0) { throw "Godot resource import failed." }
+
+      - name: Run headless startup smoke test
+        shell: pwsh
+        run: |
+          godot --headless --path . --quit-after 120
+          if ($LASTEXITCODE -ne 0) { throw "Godot startup smoke test failed." }
+
+      - name: Export Windows release executable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "dist/package" | Out-Null
+          godot --headless --path . --export-release "Windows Desktop" "dist/package/BowlingGame.exe"
+          if ($LASTEXITCODE -ne 0) { throw "Godot Windows release export failed." }
+          if (-not (Test-Path "dist/package/BowlingGame.exe")) { throw "Exported executable was not found." }
+
+      - name: Include MinGW runtime dependencies and quick-start instructions
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $packageRoot = (Resolve-Path "dist/package").Path
+          $nativeLibrary = Join-Path $packageRoot "gdextension/bin/bowling.dll"
+          if (-not (Test-Path $nativeLibrary)) {
+            throw "Exported GDExtension was not found at gdextension/bin/bowling.dll."
+          }
+
+          $toolchainBin = Join-Path $env:MSYS2_LOCATION "ucrt64/bin"
+          $objdump = Join-Path $toolchainBin "objdump.exe"
+          if (-not (Test-Path $objdump)) { throw "MinGW objdump was not found." }
+
+          $dependencies = & $objdump -p $nativeLibrary | ForEach-Object {
+            if ($_ -match "DLL Name:\\s*(.+)$") { $Matches[1].Trim() }
+          } | Sort-Object -Unique
+
+          $copied = @()
+          foreach ($dependency in $dependencies) {
+            $source = Join-Path $toolchainBin $dependency
+            if (Test-Path $source) {
+              Copy-Item $source -Destination $packageRoot -Force
+              Copy-Item $source -Destination (Split-Path $nativeLibrary) -Force
+              $copied += $dependency
+            }
+          }
+
+          foreach ($required in @("libstdc++-6.dll", "libgcc_s_seh-1.dll")) {
+            if (-not ($copied -contains $required)) {
+              throw "Required MinGW runtime dependency was not packaged: $required"
+            }
+          }
+
+          @"
+          BOWLING GAME - v1.0.0
+          ====================
+
+          SYSTEM REQUIREMENTS
+          - Windows 10 or Windows 11, 64-bit.
+          - A graphics adapter with Vulkan 1.0 support (or a compatible driver).
+          - For phone controls: the PC and phones must be connected to the same local network.
+
+          STARTING THE GAME
+          1. Extract the complete ZIP archive to a folder.
+          2. Run BowlingGame.exe.
+          3. Keep the gdextension folder and all DLL files next to the executable.
+
+          PHONE CONTROLLERS
+          - Use a DSU-compatible controller app on each phone.
+          - Enter the phone's local IPv4 address in the player setup screen.
+          - Allow BowlingGame.exe through Windows Firewall on a private network.
+          - DSU communication uses UDP port 26760.
+
+          KEYBOARD FALLBACK
+          - A / D: move the ball left / right.
+          - Space: launch the ball.
+          - R: reset the ball.
+
+          This is a portable build. Godot Engine and the Godot editor are not required.
+          "@ | Set-Content -Path (Join-Path $packageRoot "README.txt") -Encoding utf8
+
+          $zipPath = Join-Path (Resolve-Path "dist").Path "BowlingGame-v1.0.0-windows-x86_64.zip"
+          Compress-Archive -Path (Join-Path $packageRoot "*") -DestinationPath $zipPath -CompressionLevel Optimal -Force
+          if (-not (Test-Path $zipPath)) { throw "Release ZIP was not created." }
+          Get-Item $zipPath | Format-List Name,Length
+
+      - name: Upload Windows package as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BowlingGame-v1.0.0-windows-x86_64
+          path: dist/BowlingGame-v1.0.0-windows-x86_64.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish GitHub Release v1.0.0
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'Release: Bowling Game v1.0.0')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          target_commitish: ${{ github.sha }}
+          name: Bowling Game v1.0.0
+          body: |
+            First public Windows x86_64 release of Bowling Game.
+
+            - Portable ZIP package.
+            - Godot 4.8 release export with embedded game data.
+            - Native DSU phone-controller extension.
+            - Required MinGW runtime libraries included.
+            - Godot Engine is not required on the player's PC.
+          files: dist/BowlingGame-v1.0.0-windows-x86_64.zip
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
