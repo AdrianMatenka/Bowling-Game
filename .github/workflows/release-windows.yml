@@ -162,7 +162,7 @@ jobs:
           if (-not $godotCommand) { $godotCommand = Get-Command "godot" -ErrorAction Stop }
           $godotExe = $godotCommand.Source
           if (-not $godotExe -or -not (Test-Path $godotExe)) { throw "Could not resolve the Godot executable." }
-          $process = Start-Process -FilePath $godotExe -ArgumentList @("--headless", "--path", ".", "--export-release", "Windows Desktop", "dist/package/BowlingGame.exe") -NoNewWindow -Wait -PassThru
+          $process = Start-Process -FilePath $godotExe -ArgumentList @("--headless", "--path", ".", "--export-release", '"Windows Desktop"', "dist/package/BowlingGame.exe") -NoNewWindow -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "Godot Windows release export failed with exit code $($process.ExitCode)." }
           if (-not (Test-Path "dist/package/BowlingGame.exe")) { throw "Exported executable was not found." }
 
