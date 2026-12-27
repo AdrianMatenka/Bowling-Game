@@ -22,6 +22,11 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Set up Blender 5.3 for .blend resource import
+        uses: bradyajohnston/setup-blender@v5
+        with:
+          version: "5.3"
+
       - name: Set up Godot 4.8 and Windows export templates
         uses: chickensoft-games/setup-godot@v2
         with:
