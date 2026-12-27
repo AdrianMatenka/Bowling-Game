@@ -4,7 +4,7 @@
 
 [Repository](https://github.com/AdrianMatenka/Bowling-Game) · [Releases](https://github.com/AdrianMatenka/Bowling-Game/releases) · [Issues](https://github.com/AdrianMatenka/Bowling-Game/issues)
 
-> **Status: In development**
+> **Status: Preparing the first Windows release (v1.0.0).**
 >
 > The project is being prepared for its first public release. A packaged Windows `.exe` is not available yet. The initial release is planned as **v1.0.0** after the final environment, gameplay and release-build tests.
 
@@ -78,7 +78,7 @@ Phone controls are the intended way to play a match.
 
 ## Running the project from Godot
 
-The repository currently contains the Godot project source, not a ready-to-play Windows package.
+The repository contains the Godot project source. A standalone Windows package will be published on the GitHub Releases page.
 
 ### Requirements
 
@@ -95,7 +95,7 @@ The repository currently contains the Godot project source, not a ready-to-play 
 4. Make sure the generated Windows debug library is present at `gdextension/bin/bowling.dll`.
 5. Run the project from the editor.
 
-The generated `gdextension/bin` files are intentionally excluded from Git. The repository currently declares the Windows debug GDExtension build; a separate release configuration is part of the planned distributable build.
+The generated `gdextension/bin` files are intentionally excluded from Git. The GDExtension declares both Windows debug and release configurations. The Windows release workflow builds the matching native library before exporting the game.
 
 ## Technology
 
@@ -132,16 +132,16 @@ The generated `gdextension/bin` files are intentionally excluded from Git. The r
 - [x] Ball selection and multiple ball designs
 - [x] Graphics, audio and controller settings
 - [x] End-of-game results and replay flow
-- [ ] Finish and verify the final bowling-alley environment bake
-- [ ] Build and test a standalone Windows release
+- [x] Finish and verify the final bowling-alley environment bake
+- [x] Configure an automated Windows x86_64 release build
 - [ ] Publish the first public **v1.0.0** release
 - [ ] Develop additional game modes, including 100 Pins
 
 ## Releases
 
-There is no standalone release package yet. When the first public build is ready, it will be published on the [GitHub Releases page](https://github.com/AdrianMatenka/Bowling-Game/releases).
+The first standalone Windows x86_64 package is built by GitHub Actions and published on the [GitHub Releases page](https://github.com/AdrianMatenka/Bowling-Game/releases) after a successful release build.
 
-The planned **v1.0.0** download will be a Windows ZIP archive containing the game executable and the files required to run it without opening the Godot editor.
+The **v1.0.0** download is a Windows ZIP archive containing the game executable, the native DSU controller extension, required MinGW runtime libraries and a quick-start README. Godot Engine and the editor are not required to run the packaged game.
 
 ---
 
