@@ -27,7 +27,7 @@ jobs:
       - name: Check out development
         uses: actions/checkout@v4
         with:
-          ref: development
+          ref: ${{ github.sha }}
           fetch-depth: 2
 
       - name: Detect changed Blender generator
