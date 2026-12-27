@@ -63,8 +63,12 @@ jobs:
       - name: Import project resources
         shell: pwsh
         run: |
-          godot --headless --editor --path . --import --quit
-          if ($LASTEXITCODE -ne 0) { throw "Godot resource import failed." }
+          godot --headless --path . --import --verbose --log-file ".godot/import.log"
+          $importExitCode = $LASTEXITCODE
+          if ($importExitCode -ne 0) {
+            if (Test-Path ".godot/import.log") { Get-Content ".godot/import.log" | Write-Output }
+            throw "Godot resource import failed with exit code $importExitCode."
+          }
 
       - name: Run headless startup smoke test
         shell: pwsh
