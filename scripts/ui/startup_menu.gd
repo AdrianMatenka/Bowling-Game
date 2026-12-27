@@ -181,46 +181,60 @@ func _process(_delta: float) -> void:
 
 
 func _get_menu_camera_shots() -> Array[Dictionary]:
-	# Positions are in the Godot world coordinate system used by main.tscn.
-	# Each shot is composed to show a different part of the hall.
+	# The hall is 12.41 m wide and 36.8 m long in the approved Blender layout.
+	# main.tscn mirrors the imported hall on X/Z, so these are Godot world
+	# coordinates: X stays well inside the side walls and Z stays inside both ends.
+	# Every shot changes both camera position and look target to reveal a new area.
 	return [
 		{
-			"position": Vector3(5.5, 4.2, 10.0),
-			"target": Vector3(-0.2, 1.0, -6.5),
-			"fov": 63.0,
-			"move": 8.0,
-			"hold": 1.8,
-		},
-		{
-			"position": Vector3(4.4, 1.65, 2.0),
-			"target": Vector3(-0.2, 0.75, -7.8),
-			"fov": 55.0,
-			"move": 6.0,
+			# Wide establishing shot from the player approach, looking toward the pins.
+			"position": Vector3(0.0, 3.8, -8.6),
+			"target": Vector3(0.0, 1.2, 0.8),
+			"fov": 67.0,
+			"move": 7.5,
 			"hold": 1.6,
 		},
 		{
-			"position": Vector3(1.6, 2.15, 11.4),
-			"target": Vector3(0.0, 0.95, 7.7),
-			"fov": 52.0,
-			"move": 5.2,
-			"hold": 1.7,
-		},
-		{
-			"position": Vector3(-5.1, 2.55, -3.2),
-			"target": Vector3(-0.1, 1.0, -5.8),
-			"fov": 58.0,
-			"move": 6.4,
-			"hold": 1.7,
-		},
-		{
-			"position": Vector3(-0.8, 2.75, -13.2),
-			"target": Vector3(-2.3, 1.1, -20.5),
+			# Low tracking angle along the right half of the lanes.
+			"position": Vector3(4.0, 1.9, -4.0),
+			"target": Vector3(0.4, 0.9, 4.7),
 			"fov": 57.0,
+			"move": 6.5,
+			"hold": 1.4,
+		},
+		{
+			# Reverse view from behind the pin area, looking back down the lanes.
+			"position": Vector3(1.2, 2.9, 10.1),
+			"target": Vector3(-0.2, 1.0, 3.2),
+			"fov": 60.0,
 			"move": 6.0,
-			"hold": 2.0,
+			"hold": 1.5,
+		},
+		{
+			# Diagonal side view that exposes the left lanes, gutters and separators.
+			"position": Vector3(-4.7, 2.5, 0.0),
+			"target": Vector3(-1.2, 1.1, -4.0),
+			"fov": 59.0,
+			"move": 6.2,
+			"hold": 1.5,
+		},
+		{
+			# Ball-return area, with the lounge visible deeper in the room.
+			"position": Vector3(2.8, 2.3, -13.7),
+			"target": Vector3(2.2, 1.05, -16.3),
+			"fov": 55.0,
+			"move": 6.8,
+			"hold": 1.5,
+		},
+		{
+			# Lounge fly-by from inside the room, not from behind the front wall.
+			"position": Vector3(-1.8, 2.8, -18.5),
+			"target": Vector3(-0.8, 1.2, -21.0),
+			"fov": 61.0,
+			"move": 7.0,
+			"hold": 1.8,
 		},
 	]
-
 
 func _start_menu_camera_tour() -> void:
 	if _game_camera == null:
